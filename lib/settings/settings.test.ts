@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { KeyBinding } from './key-actions';
+import type { KeyBinding } from '../keybinds/key-actions';
 import { DEFAULT_SETTINGS } from './schema';
 import {
   allowSite,

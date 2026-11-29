@@ -1,4 +1,4 @@
-import { defaultKeyBindings, type KeyBinding } from './key-actions';
+import { defaultKeyBindings, type KeyBinding } from '../keybinds/key-actions';
 
 // No extension APIs here: the e2e tests import these defaults in Node.
 

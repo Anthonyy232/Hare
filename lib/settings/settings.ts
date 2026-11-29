@@ -1,7 +1,7 @@
 import { storage } from '#imports';
 import { isHarePage, matchesDomain, normalizeHost } from '../hostname';
+import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from '../keybinds/key-actions';
 import { clamp } from '../math';
-import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from './key-actions';
 import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KEY, type Settings } from './schema';
 
 // chrome.storage.sync's per-item quota.

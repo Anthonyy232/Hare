@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { KeyBinding } from '../settings/key-actions';
 import { DEFAULT_SETTINGS } from '../settings/schema';
-import { listenForShortcuts } from './keybinds';
+import type { KeyBinding } from './key-actions';
+import { listenForShortcuts } from './shortcuts';
 
 describe('keyboard ownership', () => {
   const controller = { id: 'hare-test', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };

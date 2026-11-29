@@ -1,4 +1,4 @@
-import type { KeyAction } from '../settings/key-actions';
+import type { KeyAction } from '../keybinds/key-actions';
 
 export interface ActionTarget {
   /** Runs a shortcut's action with the shortcut's value. */

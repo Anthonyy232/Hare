@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { ACTIONS, clampBindingValue, isShortcutKey, type KeyBinding } from '../lib/settings/key-actions';
+  import { ACTIONS, clampBindingValue, isShortcutKey, type KeyBinding } from '../lib/keybinds/key-actions';
 
   interface Props {
     bindings: KeyBinding[];

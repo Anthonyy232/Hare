@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from '#imports';
 import { describeStream } from '../export/stream';
+import { listenForShortcuts } from '../keybinds/shortcuts';
 import { logger } from '../logger';
 import type { HareMessage, Reply } from '../messages';
 import { failureReply, sendToBackground, withTimeout } from '../messaging';
@@ -11,7 +12,6 @@ import type { VideoController } from './controller';
 import { bridgeCrossFramePointers } from './cross-frame-pointer';
 import { primaryMedia } from './detector';
 import { listenForParentActions } from './frame-actions';
-import { listenForShortcuts } from './keybinds';
 import { MediaRegistry } from './registry';
 import { getSiteHandler } from './site-handlers';
 
