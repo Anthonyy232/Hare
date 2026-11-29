@@ -76,7 +76,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     const version = settingsVersion;
     const stored = await loadSettings().catch(error => {
       logger.warn('Failed to load settings:', error);
-      return structuredClone(DEFAULT_SETTINGS);
+      return DEFAULT_SETTINGS;
     });
     if (version === settingsVersion) applySettings(stored);
   };
