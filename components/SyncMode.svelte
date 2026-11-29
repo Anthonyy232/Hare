@@ -3,6 +3,7 @@
   import { browser } from 'wxt/browser';
   import type { HareMessage } from '../lib/messages';
   import { sendToBackground } from '../lib/messaging';
+  import { formatStep, offsetLabel } from '../lib/sync/format';
   import { MPV_TAB_ID, NUDGE_STEPS, type SyncCandidate, type SyncStatusResponse } from '../lib/sync/types';
 
   let { onExpandedChange }: { onExpandedChange: (expanded: boolean) => void } = $props();
@@ -129,18 +130,6 @@
     showSetup = false;
     selectedTabs = [];
     error = null;
-  }
-
-  function formatStep(step: number): string {
-    return `${Math.round(step * 1000)} ms`;
-  }
-
-  function offsetLabel(offset: number): { magnitude: string; direction: string } {
-    const absMs = Math.round(Math.abs(offset) * 1000);
-    if (absMs === 0) return { magnitude: 'in sync', direction: '' };
-    const magnitude =
-      absMs < 1000 ? `${absMs} ms` : `${(absMs / 1000).toFixed(3)} s`;
-    return { magnitude, direction: offset > 0 ? 'ahead' : 'behind' };
   }
 
   onMount(() => {
