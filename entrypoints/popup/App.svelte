@@ -6,9 +6,9 @@
   import SyncMode from '../../components/SyncMode.svelte';
   import { exportToPlayer } from '../../lib/export/player-export';
   import { siteLabelFor } from '../../lib/hostname';
-  import { getTabMedia, type MediaSummary, mediaSummary, setTabSpeed } from '../../lib/media/tab-media';
   import { allowSite, loadSettings, type SiteAction, siteBlock } from '../../lib/settings/settings';
   import { clampSpeed, sameSpeed } from '../../lib/speed';
+  import { getTabMedia, type MediaSummary, mediaSummary, setTabSpeed } from '../../lib/tab-media';
 
   const TOAST_MS = 4000;
   let status: MediaSummary | null = $state(null);

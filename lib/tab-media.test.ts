@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
-import type { HareMessage } from '../messages';
+import type { HareMessage } from './messages';
 import { getTabMedia, mediaSummary, setTabSpeed } from './tab-media';
 
 describe('tab media', () => {

@@ -1,7 +1,7 @@
 import { type Browser, browser } from 'wxt/browser';
 import { isHarePage } from '../hostname';
-import { getTabMedia, mediaSummary } from '../media/tab-media';
 import type { HareMessage, Replies } from '../messages';
+import { getTabMedia, mediaSummary } from '../tab-media';
 import { SyncCoordinator } from './coordinator';
 import { MpvClient } from './mpv';
 import { createTransport, tabTitle } from './transport';
