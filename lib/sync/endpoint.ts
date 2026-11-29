@@ -42,6 +42,7 @@ export class SyncEndpoint {
     this.agent.destroy();
     this.agent = null;
     this.stopKeepAlive();
+    // If this is lost, the coordinator still ends a side that stops answering.
     if (notifyCoordinator) sendToBackground({ type: 'STOP_SYNC' }).catch(() => {});
   }
 
@@ -52,6 +53,7 @@ export class SyncEndpoint {
     );
     if (!controller) return { success: false, error: 'This tab has no media.' };
     this.agent = new SyncAgent(controller, event => {
+      // Unreachable background, e.g. after an update: nothing to report to.
       sendToBackground({ type: 'SYNC_EVENT', payload: event }).catch(() => {});
     });
     this.startKeepAlive();
@@ -67,6 +69,7 @@ export class SyncEndpoint {
         try {
           this.port?.postMessage({ type: 'PING' });
         } catch {
+          // Disconnected port; the next rotation reconnects.
           this.port = null;
         }
       }, KEEPALIVE_PING_MS),
@@ -83,6 +86,7 @@ export class SyncEndpoint {
       });
       this.port = port;
     } catch {
+      // Throws once an update invalidates this context.
       this.port = null;
     }
   }

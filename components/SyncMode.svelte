@@ -30,6 +30,7 @@
   $effect(() => {
     if (!showSetup || mpvFound) return;
     const timer = setInterval(async () => {
+      // Retried on the next tick.
       const found = await sendToBackground({ type: 'GET_MPV_CANDIDATE' }).catch(() => null);
       if (!found || 'error' in found || loading || mpvFound) return;
       candidates = [...candidates, found];

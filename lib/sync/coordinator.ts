@@ -93,6 +93,7 @@ export class SyncCoordinator {
   async stop(reason: string): Promise<void> {
     const starting = this.starting;
     await this.teardown(reason);
+    // start() reports its own failure.
     await starting?.catch(() => {});
   }
 
@@ -210,7 +211,7 @@ export class SyncCoordinator {
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
             if (result.success) return { ...result, frameId };
           } catch {
-            /* Try the next frame. Every attempted frame is deactivated if startup fails. */
+            // Try the next frame. Every attempted frame is deactivated if startup fails.
           }
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
