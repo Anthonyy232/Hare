@@ -39,6 +39,13 @@ describe('recorded stream manifests', () => {
     expect(stored[0]).toBe('https://media.test/2.mpd');
   });
 
+  it('ignores requests the browser filter lets through but that are not manifests', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
+    recordManifest(1, 'https://media.test/live.m3u8/segment.ts');
+    recordManifest(1, 'https://media.test/index.mpdx');
+    expect(await findManifest(1, [])).toBeNull();
+  });
+
   it('ignores requests made outside tabs', async () => {
     recordManifest(-1, 'https://media.test/background.mpd');
     expect(await findManifest(-1, [])).toBeNull();
