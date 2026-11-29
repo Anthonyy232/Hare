@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KeyBinding } from '../keybinds/key-actions';
 import { DEFAULT_SETTINGS } from '../settings/schema';
-import type { KeyBinding } from './key-actions';
 import { listenForShortcuts } from './shortcuts';
 
 describe('keyboard ownership', () => {
