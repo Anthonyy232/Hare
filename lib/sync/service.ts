@@ -1,9 +1,11 @@
 import { type Browser, browser } from 'wxt/browser';
+import { isHarePage } from '../hostname';
+import { getTabMedia, mediaSummary } from '../media/tab-media';
 import type { HareMessage, Replies } from '../messages';
 import { SyncCoordinator } from './coordinator';
 import { MpvClient } from './mpv';
-import { createTransport, syncCandidates } from './transport';
-import { KEEPALIVE_PORT, MPV_TAB_ID } from './types';
+import { createTransport, tabTitle } from './transport';
+import { KEEPALIVE_PORT, MPV_TAB_ID, type SyncCandidate } from './types';
 
 /**
  * Sync mode's background side. Registers its browser listeners when created, so call it
@@ -73,4 +75,21 @@ export function startSyncService() {
   }
 
   return { handle };
+}
+
+async function syncCandidates(mpv: MpvClient): Promise<SyncCandidate[]> {
+  const tabs = (await browser.tabs.query({})).map(async (tab): Promise<SyncCandidate | null> => {
+    if (tab.id == null || !tab.url || !isHarePage(tab.url)) return null;
+    const { videoCount } = mediaSummary(await getTabMedia(tab.id));
+    return videoCount
+      ? {
+          tabId: tab.id,
+          title: tabTitle(tab),
+          domain: new URL(tab.url).hostname,
+          favIconUrl: tab.favIconUrl,
+          videoCount,
+        }
+      : null;
+  });
+  return (await Promise.all([...tabs, mpv.candidate()])).filter(candidate => candidate !== null);
 }

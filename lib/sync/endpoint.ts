@@ -21,8 +21,8 @@ export class SyncEndpoint {
     return this.agent?.media === media;
   }
 
-  /** Replies to sync's messages; null for messages that aren't sync's. */
-  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | null {
+  /** Replies to sync's messages; undefined for messages that aren't sync's, since null is a real reply. */
+  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
       case 'SYNC_ACTIVATE':
         return Promise.resolve(this.activate(findControllers()));
@@ -32,7 +32,7 @@ export class SyncEndpoint {
       case 'SYNC_GET_POSITION':
         return Promise.resolve(this.agent?.getPosition() ?? null);
       default:
-        if (!isSyncCommand(message)) return null;
+        if (!isSyncCommand(message)) return undefined;
         return this.agent ? runSyncCommand(this.agent, message) : Promise.resolve({ success: false });
     }
   }
