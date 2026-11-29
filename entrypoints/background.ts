@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import { findManifest, watchManifests } from '../lib/export/manifest-store';
 import { logger } from '../lib/logger';
 import type { HareMessage, Reply } from '../lib/messages';

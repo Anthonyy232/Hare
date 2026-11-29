@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { browser } from 'wxt/browser';
   import logo from '../../assets/logo.svg';
   import SpeedControl from '../../components/SpeedControl.svelte';
   import SyncMode from '../../components/SyncMode.svelte';
