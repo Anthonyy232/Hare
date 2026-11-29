@@ -38,7 +38,15 @@ describe('export to desktop player', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:playlist');
   });
 
+  it('leaves out the referrer for pages without an origin', async () => {
+    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ ...media, page: 'file:///C:/videos/index.html' } as never);
+    await exportToPlayer(1);
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    expect(await blob.text()).not.toContain('http-referrer');
+  });
+
   it('waits for its download completion event and removes the listener', async () => {
+    vi.useFakeTimers();
     vi.mocked(browser.downloads.search).mockResolvedValue([{ id: 7, state: 'in_progress' }] as never);
     const add = vi.spyOn(browser.downloads.onChanged, 'addListener');
     const remove = vi.spyOn(browser.downloads.onChanged, 'removeListener');
@@ -46,7 +54,7 @@ describe('export to desktop player', () => {
     await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
     const listener = add.mock.calls[0][0];
     listener({ id: 99, state: { current: 'complete' } });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await vi.advanceTimersByTimeAsync(0);
     expect(browser.downloads.open).not.toHaveBeenCalled();
     listener({ id: 7, state: { current: 'complete' } });
     expect(await result).toBe('opened');

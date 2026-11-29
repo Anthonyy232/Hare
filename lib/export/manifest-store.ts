@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import { MANIFEST_URL_PATTERNS } from './stream';
+import { isManifestUrl, MANIFEST_URL_PATTERNS } from './stream';
 
 const KEY_PREFIX = 'manifests-';
 const MAX_MANIFESTS = 20;
@@ -32,7 +32,7 @@ export function watchManifests(): void {
 
 export function recordManifest(tabId: number, url: string): void {
   // Requests outside tabs include findManifest's own.
-  if (tabId < 0) return;
+  if (tabId < 0 || !isManifestUrl(url)) return;
   write(async () => {
     const urls = await manifests(tabId);
     if (!urls.includes(url)) await browser.storage.local.set({ [key(tabId)]: [...urls, url].slice(-MAX_MANIFESTS) });
