@@ -38,6 +38,13 @@ describe('export to desktop player', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:playlist');
   });
 
+  it('leaves out the referrer for pages without an origin', async () => {
+    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ ...media, page: 'file:///C:/videos/index.html' } as never);
+    await exportToPlayer(1);
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    expect(await blob.text()).not.toContain('http-referrer');
+  });
+
   it('waits for its download completion event and removes the listener', async () => {
     vi.mocked(browser.downloads.search).mockResolvedValue([{ id: 7, state: 'in_progress' }] as never);
     const add = vi.spyOn(browser.downloads.onChanged, 'addListener');
