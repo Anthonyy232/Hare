@@ -1,13 +1,13 @@
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from '#imports';
 import { describeStream } from './export/stream';
-import { listenForShortcuts } from './keybinds/shortcuts';
 import { logger } from './logger';
 import type { VideoController } from './media/controller';
 import { bridgeCrossFramePointers } from './media/cross-frame-pointer';
 import { primaryMedia } from './media/detector';
 import { listenForParentActions } from './media/frame-actions';
 import { MediaRegistry } from './media/registry';
+import { listenForShortcuts } from './media/shortcuts';
 import { getSiteHandler } from './media/site-handlers';
 import type { HareMessage, Reply } from './messages';
 import { failureReply, sendToBackground, withTimeout } from './messaging';
