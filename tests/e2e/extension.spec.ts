@@ -195,6 +195,10 @@ test('popup commits complete decimal input and reflects actual media speed', asy
   await popup.locator('h1').click();
   expect(await rate(page)).toBe(1.75);
   await expect(input).toHaveValue('1.75');
+  await input.fill('1.3');
+  await input.press('Escape');
+  await expect(input).toHaveValue('1.75');
+  expect(await rate(page)).toBe(1.75);
   await popup.getByRole('button', { name: 'Reset speed to 1×' }).click();
   await expect.poll(() => rate(page)).toBe(1);
   await popup.locator('.popup').screenshot({ path: testInfo.outputPath('popup.png') });

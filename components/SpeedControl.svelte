@@ -16,15 +16,10 @@
   let editing = $state(false);
   $effect(() => { if (!editing) draft = speed.toFixed(2); });
 
-  function handleInput(event: Event) {
-    draft = (event.target as HTMLInputElement).value;
-  }
-
   function commit() {
     if (!editing) return;
     editing = false;
     const value = draft.trim() ? Number(draft) : NaN;
-    draft = speed.toFixed(2);
     if (Number.isFinite(value) && !sameSpeed(value, speed)) onSpeedChange(value);
   }
 </script>
@@ -66,18 +61,16 @@
     max={SPEED.MAX}
     step="0.01"
     {disabled}
-    oninput={(event) => { editing = true; handleInput(event); }}
+    oninput={(event) => { editing = true; draft = event.currentTarget.value; }}
     onfocus={() => { editing = true; }}
     onblur={(event) => {
       // Clicking one of these buttons replaces the draft, so it must not also commit it.
-      if (event.relatedTarget instanceof HTMLButtonElement && root.contains(event.relatedTarget)) {
-        editing = false;
-        draft = speed.toFixed(2);
-      } else commit();
+      if (event.relatedTarget instanceof HTMLButtonElement && root.contains(event.relatedTarget)) editing = false;
+      else commit();
     }}
     onkeydown={(event) => {
       if (event.key === 'Enter') { event.preventDefault(); commit(); }
-      if (event.key === 'Escape') { editing = false; draft = speed.toFixed(2); (event.target as HTMLInputElement).blur(); }
+      if (event.key === 'Escape') { editing = false; event.currentTarget.blur(); }
     }}
     aria-label="Playback speed"
   />
