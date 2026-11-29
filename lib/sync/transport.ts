@@ -1,7 +1,8 @@
 import { type Browser, browser } from 'wxt/browser';
 import { isHarePage } from '../hostname';
+import { getTabMedia } from '../media/tab-media';
 import type { Reply } from '../messages';
-import { getFrameIds, getTabMedia, sendToTab, withTimeout } from '../messaging';
+import { getFrameIds, sendToTab, withTimeout } from '../messaging';
 import type { PlayerMessage } from './commands';
 import type { MpvClient } from './mpv';
 import { MPV_TAB_ID, type SyncCandidate } from './types';

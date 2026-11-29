@@ -14,3 +14,10 @@ export function matchesDomain(hostname: string, domain: string): boolean {
   const host = normalizeHost(hostname);
   return host === domain || host.endsWith(`.${domain}`);
 }
+
+/** Protected pages can omit their URL entirely without the tabs permission. */
+export function siteLabelFor(url: string): string {
+  if (!url) return 'Browser page';
+  const { protocol, hostname } = new URL(url);
+  return protocol === 'file:' ? 'Local file' : hostname || 'Current tab';
+}
