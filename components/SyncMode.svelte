@@ -116,8 +116,7 @@
     } finally { loading = false; }
   }
 
-  async function changeNudgeStep(event: Event) {
-    const select = event.currentTarget as HTMLSelectElement;
+  async function changeNudgeStep(select: HTMLSelectElement) {
     await changeSync({ type: 'SET_NUDGE_STEP', payload: Number(select.value) });
     if (active) select.value = String(active.nudgeStep);
   }
@@ -179,7 +178,7 @@
           <select
             class="step-select"
             value={active.nudgeStep}
-            onchange={changeNudgeStep}
+            onchange={(event) => changeNudgeStep(event.currentTarget)}
             disabled={loading}
             aria-label="Nudge step"
           >
