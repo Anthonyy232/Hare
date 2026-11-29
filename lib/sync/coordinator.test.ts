@@ -126,7 +126,8 @@ describe('SyncCoordinator', () => {
         return tabId === 1 ? { success: false } : late.promise;
       });
       const rejection = expect(coordinator.start(1, 2)).rejects.toThrow('no available media');
-      await vi.waitFor(() => expect(sent('SYNC_ACTIVATE').map(call => call.tabId)).toEqual([1, 2]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_ACTIVATE').map(call => call.tabId)).toEqual([1, 2]);
       expect(sent('SYNC_DEACTIVATE')).toEqual([]);
       late.resolve({ success: true, ...position() });
       await rejection;
@@ -143,7 +144,8 @@ describe('SyncCoordinator', () => {
         message.type === 'SYNC_ACTIVATE' ? late.promise : respond(tabId, message),
       );
       const rejection = expect(coordinator.start(1, 2)).rejects.toThrow('cancelled');
-      await vi.waitFor(() => expect(sent('SYNC_ACTIVATE')).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_ACTIVATE')).toHaveLength(2);
       const stopped = coordinator.stop('user stopped sync');
       late.resolve({ success: true, ...position() });
       await rejection;
@@ -205,11 +207,10 @@ describe('SyncCoordinator', () => {
       );
       coordinator.nudgeOffset(0.5);
       expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
-      await vi.waitFor(() =>
-        expect(sent('SYNC_DRIFT_CORRECT')).toEqual([
-          { tabId: 2, payload: { method: 'seek', position: 15.5 }, frameId: 0 },
-        ]),
-      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_DRIFT_CORRECT')).toEqual([
+        { tabId: 2, payload: { method: 'seek', position: 15.5 }, frameId: 0 },
+      ]);
       expect(() => coordinator.nudgeOffset(NaN)).toThrow('valid offset');
       expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
       await coordinator.stop('user stopped sync');
