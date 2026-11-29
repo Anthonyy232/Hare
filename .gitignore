@@ -26,6 +26,9 @@ npm-debug.log*
 playwright-report/
 test-results/
 
+# Native Firefox tests
+.venv-firefox/
+
 # Environment
 .env
 .env.local
