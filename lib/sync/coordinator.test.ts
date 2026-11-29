@@ -31,6 +31,12 @@ function respond(tabId: number, message: Message): unknown {
   return { success: true };
 }
 
+function answer(type: string, reply: () => unknown) {
+  mockSendMessage.mockImplementation(async (tabId: number, message: Message) =>
+    message.type === type ? reply() : respond(tabId, message),
+  );
+}
+
 function sent(type: string) {
   return mockSendMessage.mock.calls
     .filter(([, message]) => message.type === type)
@@ -90,9 +96,7 @@ describe('SyncCoordinator', () => {
     it('waits for an earlier asynchronous stop before starting another pair', async () => {
       await startPair(1, 2);
       const deactivation = Promise.withResolvers<{ success: true }>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_DEACTIVATE' ? deactivation.promise : respond(tabId, message),
-      );
+      answer('SYNC_DEACTIVATE', () => deactivation.promise);
       const stopped = coordinator.stop('tab was removed');
       const replacement = startPair(3, 4);
       await vi.advanceTimersByTimeAsync(0);
@@ -107,9 +111,7 @@ describe('SyncCoordinator', () => {
     it('does not create a replacement after stop arrives during teardown', async () => {
       await startPair(1, 2);
       const deactivation = Promise.withResolvers<{ success: true }>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_DEACTIVATE' ? deactivation.promise : respond(tabId, message),
-      );
+      answer('SYNC_DEACTIVATE', () => deactivation.promise);
       const replacement = startPair(3, 4);
       const rejected = expect(replacement).rejects.toThrow('cancelled');
       const stopped = coordinator.stop('user stopped sync');
@@ -140,9 +142,7 @@ describe('SyncCoordinator', () => {
 
     it('cancels startup and rolls back if stop arrives during activation', async () => {
       const late = Promise.withResolvers<unknown>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_ACTIVATE' ? late.promise : respond(tabId, message),
-      );
+      answer('SYNC_ACTIVATE', () => late.promise);
       const rejection = expect(coordinator.start(1, 2)).rejects.toThrow('cancelled');
       await vi.advanceTimersByTimeAsync(0);
       expect(sent('SYNC_ACTIVATE')).toHaveLength(2);
@@ -162,9 +162,7 @@ describe('SyncCoordinator', () => {
 
     it('refuses a second start while one is in progress', async () => {
       const late = Promise.withResolvers<unknown>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_ACTIVATE' ? late.promise : respond(tabId, message),
-      );
+      answer('SYNC_ACTIVATE', () => late.promise);
       const first = coordinator.start(1, 2);
       await expect(coordinator.start(3, 4)).rejects.toThrow('already starting');
       late.resolve({ success: true, ...position() });
@@ -202,9 +200,7 @@ describe('SyncCoordinator', () => {
 
     it('nudges the offset, refuses non-finite updates, and refuses once sync ended', async () => {
       await startPair(1, 2, {}, { currentTime: 5 });
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_GET_POSITION' ? position({ currentTime: 10, paused: true }) : respond(tabId, message),
-      );
+      answer('SYNC_GET_POSITION', () => position({ currentTime: 10, paused: true }));
       coordinator.nudgeOffset(0.5);
       expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
       await vi.advanceTimersByTimeAsync(0);
@@ -372,9 +368,7 @@ describe('SyncCoordinator', () => {
       await coordinator.handleSyncEvent(1, event('buffering_start'));
       await coordinator.handleSyncEvent(2, event('buffering_start'));
       await restartWorker();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_GET_POSITION' ? position({ currentTime: 10, paused: true }) : respond(tabId, message),
-      );
+      answer('SYNC_GET_POSITION', () => position({ currentTime: 10, paused: true }));
       await vi.advanceTimersByTimeAsync(2100);
       expect(sent('SYNC_PLAY')).toHaveLength(2);
     });

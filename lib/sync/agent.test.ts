@@ -7,12 +7,12 @@ vi.mock('../media/safe-media', () => ({
       media.currentTime = value;
     },
     getPlaybackRate: (media: HTMLMediaElement) => media.playbackRate,
-    play: (media: HTMLMediaElement) => {
-      (media as any)._paused = false;
+    play: (media: MockVideo) => {
+      media.setPaused(false);
       return Promise.resolve<void>(undefined);
     },
-    pause: (media: HTMLMediaElement) => {
-      (media as any)._paused = true;
+    pause: (media: MockVideo) => {
+      media.setPaused(true);
     },
   },
 }));
@@ -25,11 +25,16 @@ import type { SyncEventPayload } from './types';
 // Happy DOM omits these native HTMLMediaElement constants.
 Object.assign(HTMLMediaElement, { HAVE_CURRENT_DATA: 2, HAVE_FUTURE_DATA: 3, HAVE_ENOUGH_DATA: 4 });
 
-function createMockVideo(currentTime = 0, paused = true): HTMLVideoElement {
-  const video = document.createElement('video');
+type MockVideo = HTMLVideoElement & { setPaused(paused: boolean): void };
+
+function createMockVideo(currentTime = 0, paused = true): MockVideo {
   let _currentTime = currentTime;
   let _playbackRate = 1.0;
-  (video as any)._paused = paused;
+  const video = Object.assign(document.createElement('video'), {
+    setPaused: (next: boolean) => {
+      paused = next;
+    },
+  });
 
   Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_ENOUGH_DATA, configurable: true });
   Object.defineProperty(video, 'currentTime', {
@@ -40,7 +45,7 @@ function createMockVideo(currentTime = 0, paused = true): HTMLVideoElement {
     configurable: true,
   });
   Object.defineProperty(video, 'paused', {
-    get: () => (video as any)._paused,
+    get: () => paused,
     configurable: true,
   });
   Object.defineProperty(video, 'playbackRate', {
@@ -75,7 +80,7 @@ function createController(video: HTMLVideoElement, speed = 1): SyncedController 
 }
 
 describe('SyncAgent', () => {
-  let video: HTMLVideoElement;
+  let video: MockVideo;
   let sendEvent: ReturnType<typeof vi.fn<(event: SyncEventPayload) => void>>;
   let controller: SyncedController;
   let agent: SyncAgent;
@@ -100,7 +105,7 @@ describe('SyncAgent', () => {
   });
 
   it('reports readiness while buffering media is paused by its peer', () => {
-    (video as any)._paused = false;
+    video.setPaused(false);
     video.dispatchEvent(new Event('waiting'));
     video.dispatchEvent(new Event('waiting'));
     agent.pause(undefined, true);
@@ -111,7 +116,7 @@ describe('SyncAgent', () => {
   });
 
   it('clears buffering after a deliberate remote pause without reporting recovery', () => {
-    (video as any)._paused = false;
+    video.setPaused(false);
     video.dispatchEvent(new Event('waiting'));
     sendEvent.mockClear();
     agent.pause(undefined, false);
@@ -122,7 +127,7 @@ describe('SyncAgent', () => {
   });
 
   it('ignores network stalls while enough media remains buffered', () => {
-    (video as any)._paused = false;
+    video.setPaused(false);
     video.dispatchEvent(new Event('stalled'));
     expect(sendEvent).not.toHaveBeenCalled();
     Object.defineProperty(video, 'readyState', { value: HTMLMediaElement.HAVE_CURRENT_DATA });
@@ -133,7 +138,7 @@ describe('SyncAgent', () => {
   it('does not turn a superseded play rejection into a user pause', async () => {
     const pending = Promise.withResolvers<void>();
     const play = vi.spyOn(safeMedia, 'play').mockImplementationOnce(media => {
-      (media as any)._paused = false;
+      (media as MockVideo).setPaused(false);
       return pending.promise;
     });
     const started = agent.play();
@@ -175,7 +180,7 @@ describe('SyncAgent', () => {
   });
 
   it('leaves user play observable after a no-op remote play', () => {
-    (video as any)._paused = false;
+    video.setPaused(false);
     void agent.play();
     video.dispatchEvent(new Event('play'));
     expect(sendEvent).toHaveBeenCalledTimes(1);
@@ -194,7 +199,7 @@ describe('SyncAgent', () => {
     });
 
     it('reports a peer-requested seek as buffering until it lands', () => {
-      (video as any)._paused = false;
+      video.setPaused(false);
       Object.defineProperty(video, 'seeking', { value: true, configurable: true });
       agent.seek({ position: 50, tolerance: 0 });
       agent.pause(undefined, true);
