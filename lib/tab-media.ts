@@ -1,5 +1,5 @@
-import { askEveryFrame, sendToTab } from '../messaging';
-import { sameSpeed } from '../speed';
+import { askEveryFrame, sendToTab } from './messaging';
+import { sameSpeed } from './speed';
 
 export interface MediaSummary {
   videoCount: number;

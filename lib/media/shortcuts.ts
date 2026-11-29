@@ -1,6 +1,6 @@
-import type { ActionTarget } from '../media/controller-contracts';
-import { dispatchAction } from '../media/frame-actions';
-import { ACTIONS, isShortcutKey, type KeyBinding } from './key-actions';
+import { ACTIONS, isShortcutKey, type KeyBinding } from '../keybinds/key-actions';
+import type { ActionTarget } from './controller-contracts';
+import { dispatchAction } from './frame-actions';
 
 function isInputElement(element: Element): boolean {
   return (
