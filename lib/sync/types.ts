@@ -9,15 +9,15 @@ export const NUDGE_STEPS: readonly number[] = [0.01, 0.05, 0.1, 0.5];
 /** Content scripts hold a port with this name open so the background worker stays alive during sync. */
 export const KEEPALIVE_PORT = 'sync-keepalive';
 
-export interface SyncedEndpoint {
+export interface SyncedVideo {
   tabId: number;
   frameId: number;
   title: string;
 }
 
 export interface SyncSession {
-  videoA: SyncedEndpoint;
-  videoB: SyncedEndpoint;
+  videoA: SyncedVideo;
+  videoB: SyncedVideo;
   /** Seconds: videoB position = videoA position + offset. */
   offset: number;
   nudgeStep: number;

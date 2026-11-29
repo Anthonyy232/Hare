@@ -56,7 +56,7 @@ export function startSyncService() {
       case 'STOP_SYNC': {
         // A late stop from a removed or nonparticipating content frame must not end a new pair.
         const fromExtensionPage = sender.url?.startsWith(browser.runtime.getURL('/')) === true;
-        if (!fromExtensionPage && sender.tab?.id != null && !coordinator.hasEndpoint(sender.tab.id, sender.frameId))
+        if (!fromExtensionPage && sender.tab?.id != null && !coordinator.hasVideo(sender.tab.id, sender.frameId))
           return { success: true };
         await coordinator.stop('stop requested');
         return { success: true };

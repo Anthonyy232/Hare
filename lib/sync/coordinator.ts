@@ -9,7 +9,7 @@ import {
   NUDGE_STEPS,
   positionAt,
   type SyncEventPayload,
-  type SyncedEndpoint,
+  type SyncedVideo,
   type SyncPositionResponse,
   type SyncSession,
   type SyncStatusResponse,
@@ -31,7 +31,7 @@ const MAX_SEND_FAILURES = 5;
 type Side = 'A' | 'B';
 const opposite = (side: Side): Side => (side === 'A' ? 'B' : 'A');
 
-function isEndpointId(id: number): boolean {
+function isVideoId(id: number): boolean {
   return id === MPV_TAB_ID || (Number.isInteger(id) && id >= 0);
 }
 
@@ -78,7 +78,7 @@ export class SyncCoordinator {
 
   async start(tabIdA: number, tabIdB: number): Promise<void> {
     if (this.starting) throw new Error('Sync is already starting.');
-    if (![tabIdA, tabIdB].every(isEndpointId) || tabIdA === tabIdB) {
+    if (![tabIdA, tabIdB].every(isVideoId) || tabIdA === tabIdB) {
       throw new Error('Select two different tabs.');
     }
     this.starting = this.activatePair(tabIdA, tabIdB);
@@ -125,7 +125,7 @@ export class SyncCoordinator {
     };
   }
 
-  hasEndpoint(tabId: number, frameId?: number): boolean {
+  hasVideo(tabId: number, frameId?: number): boolean {
     return this.sideOf(tabId, frameId) !== null;
   }
 
@@ -256,12 +256,7 @@ export class SyncCoordinator {
     }
   }
 
-  private begin(
-    videoA: SyncedEndpoint,
-    a: SyncPositionResponse,
-    videoB: SyncedEndpoint,
-    b: SyncPositionResponse,
-  ): void {
+  private begin(videoA: SyncedVideo, a: SyncPositionResponse, videoB: SyncedVideo, b: SyncPositionResponse): void {
     // The two positions were read at different moments; compare them at the later one.
     const refTime = Math.max(a.timestamp, b.timestamp);
     const positionA = extrapolate(a, refTime);
@@ -325,8 +320,7 @@ export class SyncCoordinator {
 
   private sideOf(tabId: number, frameId?: number): Side | null {
     if (!this.session) return null;
-    const matches = (endpoint: SyncedEndpoint) =>
-      endpoint.tabId === tabId && (frameId == null || endpoint.frameId === frameId);
+    const matches = (video: SyncedVideo) => video.tabId === tabId && (frameId == null || video.frameId === frameId);
     if (matches(this.session.videoA)) return 'A';
     if (matches(this.session.videoB)) return 'B';
     return null;
