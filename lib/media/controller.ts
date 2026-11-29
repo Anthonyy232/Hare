@@ -32,7 +32,7 @@ const OSD_FADE_MS = 800;
 const DEFAULT_OFFSET = 10;
 const BOUNDARY_PADDING = 10;
 
-type ControllerPosition = { target: Element; method: 'prepend' | 'append' };
+type Placement = { parent: HTMLElement | ShadowRoot; insert: () => void };
 type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
 
 export class VideoController implements PointerTarget {
@@ -308,46 +308,48 @@ export class VideoController implements PointerTarget {
 
   private verifyAndRepairPosition(): void {
     if (!this.media.isConnected) return;
-    const parent = this.wrapper.parentElement;
-    const expectedParent = this.getControllerPosition()?.target ?? this.media.parentElement;
-    if (!this.wrapper.isConnected || !parent || (expectedParent && parent !== expectedParent)) {
+    const parent = this.getPlacement()?.parent;
+    if (this.wrapper.parentNode !== parent) {
       this.insertController();
       return;
     }
-    if (parent !== document.body && this.wrapper.offsetParent !== parent) {
+    if (!parent || parent instanceof ShadowRoot || parent === document.body) return;
+    if (this.wrapper.offsetParent !== parent) {
       const style = getComputedStyle(parent);
       if (style.position === 'static' && style.transform === 'none') this.ensurePositioningContext(parent);
       else this.insertController();
     }
   }
 
-  private getControllerPosition(): ControllerPosition | null {
+  private getPlacement(): Placement | null {
     const fullscreen = document.fullscreenElement;
     if (fullscreen && fullscreen !== this.media && fullscreen.contains(this.media)) {
-      return { target: fullscreen, method: 'append' };
+      const parent = fullscreen as HTMLElement;
+      return { parent, insert: () => parent.append(this.wrapper) };
     }
-    const target = this.media instanceof HTMLVideoElement ? this.siteHandler.findContainer(this.media) : null;
+    const container = this.media instanceof HTMLVideoElement ? this.siteHandler.findContainer(this.media) : null;
     // Video elements cannot display DOM children (e.g. a .vjs-tech selector).
-    return target && !(target instanceof HTMLMediaElement) ? { target, method: 'prepend' } : null;
+    if (container?.isConnected && !(container instanceof HTMLMediaElement)) {
+      const parent = container as HTMLElement;
+      return { parent, insert: () => parent.prepend(this.wrapper) };
+    }
+    const parent = this.media.parentElement;
+    if (parent) return { parent, insert: () => parent.prepend(this.wrapper) };
+    const root = this.media.parentNode;
+    if (root instanceof ShadowRoot) return { parent: root, insert: () => this.media.before(this.wrapper) };
+    return null;
   }
 
   private insertController(): void {
-    const position = this.getControllerPosition();
-    if (position?.target.isConnected) {
-      const target = position.target as HTMLElement;
-      this.ensurePositioningContext(target);
-      if (this.wrapper.parentNode !== target) target[position.method](this.wrapper);
-    } else if (this.media.parentElement) {
-      const parent = this.media.parentElement;
-      this.ensurePositioningContext(parent);
-      if (this.wrapper.parentNode !== parent) parent.prepend(this.wrapper);
-    } else if (this.media.parentNode instanceof ShadowRoot) {
-      this.media.before(this.wrapper);
-    }
+    const placement = this.getPlacement();
+    if (!placement) return;
+    const { parent, insert } = placement;
+    if (!(parent instanceof ShadowRoot)) this.ensurePositioningContext(parent);
+    if (this.wrapper.parentNode !== parent) insert();
 
     this.resizeObserver.disconnect();
     clearTimeout(this.resizeDebounceTimeout);
-    if (this.wrapper.parentElement) this.resizeObserver.observe(this.wrapper.parentElement);
+    if (!(parent instanceof ShadowRoot)) this.resizeObserver.observe(parent);
   }
 
   private ensurePositioningContext(parent: HTMLElement): void {
