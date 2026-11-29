@@ -63,7 +63,7 @@ A sets the playback speed and play or pause state. B keeps its starting offset, 
 - **Core settings**: turn Hare on or off, include audio-only media, or start with the controller hidden.
 - **Controller display**: opacity and button size, with a live preview.
 - **Keybindings**: each shortcut's key and amount. **Override site shortcut** wins when a site uses the same key.
-- **Excluded sites**: domains, URLs, or `/regular expressions/`, also applied to players embedded in those pages. Defaults: Instagram, X/Twitter, Imgur, Teams and Google Meet.
+- **Excluded sites**: domains, URLs, or `/regular expressions/`, also applied to players embedded in those pages. Defaults: Instagram, X/Twitter, Imgur, Giphy, Tenor, Google Meet, Teams, Canva, CapCut, Clipchamp and the Descript editor. Hare also leaves live calls and screen shares alone on every site.
 
 Click **Save settings** to apply changes to open pages. Settings follow you across devices through your browser's sync, and the popup and settings page follow your browser's light or dark theme.
 

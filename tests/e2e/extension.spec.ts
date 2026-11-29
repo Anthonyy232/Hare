@@ -55,6 +55,22 @@ test('shortcuts leave inputs, rich text, shadow inputs, and modified keys alone'
   await expect(page.locator('.hare-speed')).toBeVisible();
 });
 
+test('a player loses its controller while it plays a MediaStream', async ({ extension }) => {
+  const page = await openVideo(extension.context);
+  const video = page.locator('video');
+  await video.evaluate((video: HTMLVideoElement) => {
+    video.srcObject = document.createElement('canvas').captureStream();
+  });
+  await expect(page.locator('hare-controller')).toHaveCount(0);
+  await video.evaluate((video: HTMLVideoElement) => {
+    video.srcObject = null;
+    video.src = '/media.wav?next';
+  });
+  await expect(page.locator('hare-controller')).toHaveCount(1);
+  await page.keyboard.press('d');
+  await expect.poll(() => rate(page)).toBeCloseTo(1.1);
+});
+
 test('discovers and cleans up media in pre-existing nested shadow trees', async ({ extension }) => {
   const page = await openVideo(extension.context, '?empty');
   await expect(async () =>

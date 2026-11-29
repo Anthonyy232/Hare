@@ -11,25 +11,21 @@ function media(props: Partial<Record<keyof HTMLMediaElement, unknown>> = {}): HT
 describe('describeStream', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('has nothing to hand over for a live MediaStream', () => {
-    expect(describeStream(media({ srcObject: new MediaStream() }))).toBeNull();
-  });
-
   it('flags encrypted media', () => {
-    expect(describeStream(media({ mediaKeys: {} }))?.encrypted).toBe(true);
+    expect(describeStream(media({ mediaKeys: {} })).encrypted).toBe(true);
   });
 
   it('starts live streams from the beginning', () => {
-    expect(describeStream(media({ duration: Infinity, currentTime: 40 }))?.time).toBe(0);
+    expect(describeStream(media({ duration: Infinity, currentTime: 40 })).time).toBe(0);
   });
 
   it('reads the position past a site override of currentTime', () => {
-    expect(describeStream(media({ duration: 60, currentTime: 40 }))?.time).toBe(0);
+    expect(describeStream(media({ duration: 60, currentTime: 40 })).time).toBe(0);
   });
 
   it('hands over only http and file sources', () => {
-    expect(describeStream(media({ currentSrc: 'blob:https://site.test/1' }))?.src).toBeNull();
-    expect(describeStream(media({ currentSrc: 'file:///v.mp4' }))?.src).toBe('file:///v.mp4');
+    expect(describeStream(media({ currentSrc: 'blob:https://site.test/1' })).src).toBeNull();
+    expect(describeStream(media({ currentSrc: 'file:///v.mp4' })).src).toBe('file:///v.mp4');
   });
 
   it('lists only requests that name a manifest', () => {
@@ -43,7 +39,7 @@ describe('describeStream', () => {
         'https://media.test/seg.ts',
       ].map(name => ({ name })) as never,
     );
-    expect(describeStream(media())?.manifests).toEqual([
+    expect(describeStream(media()).manifests).toEqual([
       'https://media.test/a.m3u8?token=1',
       'https://media.test/b.mpd#t=5',
       'https://media.test/proxy?url=e.m3u8',

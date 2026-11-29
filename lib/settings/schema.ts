@@ -24,7 +24,20 @@ export const DEFAULT_SETTINGS: Settings = {
   controllerOpacity: 0.3,
   controllerButtonSize: 14,
   keyBindings: defaultKeyBindings(),
-  blacklist: ['instagram.com', 'x.com', 'twitter.com', 'imgur.com', 'teams.microsoft.com', 'meet.google.com'].join(
-    '\n',
-  ),
+  blacklist: [
+    'instagram.com',
+    'x.com',
+    'twitter.com',
+    'imgur.com',
+    'giphy.com',
+    'tenor.com',
+    'meet.google.com',
+    'teams.microsoft.com',
+    'teams.cloud.microsoft',
+    'teams.live.com',
+    'canva.com',
+    'capcut.com',
+    'clipchamp.com',
+    'web.descript.com',
+  ].join('\n'),
 };

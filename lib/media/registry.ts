@@ -6,6 +6,9 @@ import type { SiteHandler } from './site-handlers';
 // Media can disappear without a mutation the observers see, e.g. inside closed shadow roots.
 const STALE_CHECK_INTERVAL_MS = 5000;
 
+// Calls and screen shares: browsers ignore speed and seeking on them.
+const playsMediaStream = (media: HTMLMediaElement): boolean => media.srcObject instanceof MediaStream;
+
 type MediaEntry = { listeners: AbortController; controller?: VideoController };
 
 export class MediaRegistry {
@@ -72,8 +75,8 @@ export class MediaRegistry {
   private consider(media: HTMLMediaElement): void {
     if (this.destroyed || !media.isConnected || this.entries.get(media)?.controller) return;
     if (media instanceof HTMLAudioElement && !this.settings.enableAudio) return;
-    if (media instanceof HTMLVideoElement && this.siteHandler.shouldIgnoreVideo(media)) {
-      // Late-loading players may qualify once they have dimensions or start playing.
+    if (playsMediaStream(media) || (media instanceof HTMLVideoElement && this.siteHandler.shouldIgnoreVideo(media))) {
+      // Late-loading players may qualify once they have dimensions, another source or start playing.
       if (!this.entries.has(media)) {
         const listeners = new AbortController();
         this.entries.set(media, { listeners });
@@ -92,7 +95,9 @@ export class MediaRegistry {
         type,
         () => {
           this.onSourceInvalidated(media);
-          if (!media.isConnected) this.remove(media);
+          if (media.isConnected && !playsMediaStream(media)) return;
+          this.remove(media);
+          this.consider(media);
         },
         { signal: listeners.signal },
       );
