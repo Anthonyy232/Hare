@@ -1,7 +1,5 @@
 import { clamp } from '../math';
 
-/** Media accessors that sites can't intercept by overriding properties on the element. */
-
 const mediaProto = HTMLMediaElement.prototype;
 
 const currentTimeDescriptor = Object.getOwnPropertyDescriptor(mediaProto, 'currentTime')!;
@@ -30,6 +28,7 @@ export function clampSeekTime(media: HTMLMediaElement, value: number): number {
   return clamp(value, 0, Number.isFinite(media.duration) ? media.duration : Infinity);
 }
 
+/** Media accessors that sites can't intercept by overriding properties on the element. */
 export const safeMedia = {
   getCurrentTime(media: HTMLMediaElement): number {
     return currentTimeDescriptor.get!.call(media) as number;

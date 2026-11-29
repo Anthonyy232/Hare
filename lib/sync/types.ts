@@ -51,11 +51,12 @@ interface PlaybackPoint {
   timestamp: number;
 }
 
-/** Without a position, pause and play leave the player where it is. */
+/** Without a position, pause leaves the player where it is. */
 export interface SyncPausePayload {
   position?: number;
   buffering?: boolean;
 }
+/** Without `from`, play starts where the player is. */
 export interface SyncPlayPayload {
   from?: PlaybackPoint;
 }
