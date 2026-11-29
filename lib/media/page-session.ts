@@ -18,27 +18,23 @@ import { getSiteHandler } from './site-handlers';
 /** Runs Hare in this frame while settings allow it, until the page unloads or the context is invalidated. */
 export async function startPageSession(ctx: ContentScriptContext): Promise<void> {
   const sync = new SyncEndpoint();
-  const readSettings = (): Promise<Settings> =>
-    loadSettings().catch(error => {
-      logger.warn('Failed to load settings:', error);
-      return structuredClone(DEFAULT_SETTINGS);
-    });
-
-  let settings = await readSettings();
-  // Embedded frames also honor the top page's exclusion. A tab without a URL has no hostname.
-  const pageHostname = await withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-    reply => ('hostname' in reply && reply.hostname) || location.hostname,
-    () => location.hostname,
-  );
-
+  let settings: Settings = DEFAULT_SETTINGS;
+  let settingsVersion = 0;
+  // Unknown until boot has read the stored settings too.
+  let pageHostname: string | undefined;
   let inBackForwardCache = false;
   let cleanedUp = false;
   let running: { registry: MediaRegistry; stopInput: () => void } | null = null;
 
   const connectedControllers = (): VideoController[] => running?.registry.connectedControllers() ?? [];
+  const rescannedControllers = (): VideoController[] => {
+    running?.registry.rescan();
+    return connectedControllers();
+  };
 
   const reconcile = (): void => {
     const shouldRun =
+      pageHostname !== undefined &&
       settings.enabled &&
       !inBackForwardCache &&
       !cleanedUp &&
@@ -69,16 +65,26 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     }
   };
 
-  const unwatchSettings = watchSettings(newSettings => {
-    settings = newSettings;
+  const applySettings = (next: Settings): void => {
+    settings = next;
+    settingsVersion++;
     reconcile();
-  });
+  };
+  // A watched change beats a read that started before it.
+  const unwatchSettings = watchSettings(applySettings);
+  const readSettings = async (): Promise<void> => {
+    const version = settingsVersion;
+    const stored = await loadSettings().catch(error => {
+      logger.warn('Failed to load settings:', error);
+      return structuredClone(DEFAULT_SETTINGS);
+    });
+    if (version === settingsVersion) applySettings(stored);
+  };
 
   const handleMessage = async (message: HareMessage): Promise<Reply<HareMessage>> => {
     switch (message.type) {
       case 'GET_STATUS':
-        running?.registry.rescan();
-        return { speeds: connectedControllers().map(controller => controller.speed) };
+        return { speeds: rescannedControllers().map(controller => controller.speed) };
       case 'SET_SPEED': {
         const targets = connectedControllers();
         for (const controller of targets) controller.setSpeed(message.payload);
@@ -88,16 +94,10 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         const media = primaryMedia(connectedControllers())?.media;
         return media ? describeStream(media) : null;
       }
-      default: {
-        const findControllers = () => {
-          running?.registry.rescan();
-          return connectedControllers();
-        };
-        return sync.handle(message, findControllers) ?? { success: false, error: 'Unknown message type' };
-      }
+      default:
+        return sync.handle(message, rescannedControllers) ?? { success: false, error: 'Unknown message type' };
     }
   };
-
   const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
     void handleMessage(message).then(sendResponse, error => {
       logger.error('Message error:', error, message);
@@ -105,11 +105,8 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     });
     return true;
   };
-  browser.runtime.onMessage.addListener(messageListener);
 
-  reconcile();
-
-  const cleanup = () => {
+  const cleanup = (): void => {
     if (cleanedUp) return;
     cleanedUp = true;
     window.removeEventListener('pagehide', handlePageHide);
@@ -118,22 +115,33 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     unwatchSettings();
     browser.runtime.onMessage.removeListener(messageListener);
   };
-
   const handlePageHide = (event: PageTransitionEvent) => {
     if (!event.persisted) return cleanup();
     inBackForwardCache = true;
     reconcile();
   };
   const handlePageShow = (event: PageTransitionEvent) => {
-    if (!event.persisted || cleanedUp) return;
+    if (!event.persisted) return;
     // Cleared first so a pagehide during the read puts the page back in the cache.
     inBackForwardCache = false;
-    void readSettings().then(stored => {
-      settings = stored;
-      reconcile();
-    });
+    void readSettings();
   };
+
   ctx.onInvalidated(cleanup);
   window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('pageshow', handlePageShow);
+
+  // Embedded frames also honor the top page's exclusion. A tab without a URL has no hostname.
+  const [, hostname] = await Promise.all([
+    readSettings(),
+    withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
+      reply => ('hostname' in reply && reply.hostname) || location.hostname,
+      () => location.hostname,
+    ),
+  ]);
+  if (cleanedUp) return;
+  pageHostname = hostname;
+  // Frames answer only once booted; the popup reads silence as "reload this tab".
+  browser.runtime.onMessage.addListener(messageListener);
+  reconcile();
 }
