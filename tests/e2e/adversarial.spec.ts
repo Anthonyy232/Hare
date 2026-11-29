@@ -5,9 +5,12 @@ import {
   launchExtension,
   openUI,
   openVideo,
+  pause,
   paused,
+  play,
   rate,
   rpc,
+  seek,
   sendToTab,
   setSettings,
   startSync,
@@ -45,12 +48,8 @@ test('sync offset controls work in both directions and preserve the selected ste
 }) => {
   const a = await openVideo(extension.context, '?offset-a');
   const b = await openVideo(extension.context, '?offset-b');
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 10;
-  });
-  await b.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 15;
-  });
+  await seek(a, 10);
+  await seek(b, 15);
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
   const step = popup.getByRole('combobox', { name: 'Nudge step' });
@@ -102,7 +101,7 @@ test('sync recovers buffering after the real extension service worker is termina
   const b = await openVideo(extension.context, '?worker-b');
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await play(a);
   await expect.poll(() => paused(b)).toBe(false);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
   await expect.poll(() => paused(b)).toBe(true);
@@ -136,14 +135,12 @@ test('sync recovers buffering after the real extension service worker is termina
   await expect.poll(() => stoppedVersions.has(version.versionId)).toBe(true);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('canplay')));
   await expect.poll(() => paused(b)).toBe(false);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
+  await pause(a);
   await expect.poll(() => paused(b)).toBe(true);
   await a.bringToFront();
   await a.keyboard.press('d');
   await expect.poll(() => rate(b)).toBeCloseTo(1.1);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 20;
-  });
+  await seek(a, 20);
   await expect.poll(() => time(b)).toBeCloseTo(20, 1);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(true);
   await cdp.detach();
@@ -419,7 +416,7 @@ test('buffering signals pause the partner and recovery never overrides a deliber
   const b = await openVideo(extension.context, '?buffer-b');
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await play(a);
   await expect.poll(() => paused(b)).toBe(false);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
   await expect.poll(() => paused(b)).toBe(true);
@@ -434,7 +431,7 @@ test('buffering signals pause the partner and recovery never overrides a deliber
   await expect.poll(() => time(a)).toBeGreaterThan(initialTime + 0.2);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
   await expect.poll(() => paused(b)).toBe(true);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
+  await pause(a);
   await expect
     .poll(() =>
       popup.evaluate(async () => {
@@ -474,15 +471,11 @@ test('a stale stop from an unrelated content frame cannot end the active pair', 
 test('periodic drift correction repairs a displaced playing follower', async ({ extension }) => {
   const a = await openVideo(extension.context, '?drift-a');
   const b = await openVideo(extension.context, '?drift-b');
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 20;
-  });
-  await b.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 20;
-  });
+  await seek(a, 20);
+  await seek(b, 20);
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await play(a);
   await expect.poll(() => paused(b)).toBe(false);
   // Displace B through the agent's no-echo command so the coordinator must detect drift.
   await sendToTab(popup, b, { type: 'SYNC_DRIFT_CORRECT', payload: { method: 'seek', position: 15 } });
@@ -531,7 +524,7 @@ test('native buffer starvation recovers while paused and fatal media errors end 
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(3);
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await play(a);
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeLessThan(3);
   await expect.poll(() => paused(b)).toBe(true);
   // A second stall pauses the first source too; paused media recovers with canplay, not playing.
