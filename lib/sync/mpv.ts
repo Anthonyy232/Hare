@@ -58,21 +58,13 @@ export class MpvClient implements SyncPlayer {
   async handle(message: PlayerMessage): Promise<Replies[PlayerMessage['type']]> {
     switch (message.type) {
       case 'SYNC_ACTIVATE': {
-        try {
-          await this.correction?.restore();
-        } finally {
-          this.stop();
-        }
+        await this.restoreAndStop();
         const position = await this.state();
         this.listen();
         return { success: true, ...position };
       }
       case 'SYNC_DEACTIVATE':
-        try {
-          await this.correction?.restore();
-        } finally {
-          this.stop();
-        }
+        await this.restoreAndStop();
         return { success: true };
       case 'SYNC_GET_POSITION':
         // Restarts the event stream after the background worker restarts.
@@ -180,6 +172,14 @@ export class MpvClient implements SyncPlayer {
         }
       }
     })();
+  }
+
+  private async restoreAndStop(): Promise<void> {
+    try {
+      await this.correction?.restore();
+    } finally {
+      this.stop();
+    }
   }
 
   private stop(): void {
