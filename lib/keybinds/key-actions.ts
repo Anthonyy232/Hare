@@ -49,7 +49,6 @@ export const ACTIONS = {
 } satisfies Record<string, ActionDefinition>;
 
 export type KeyAction = keyof typeof ACTIONS;
-const KEY_ACTIONS = Object.keys(ACTIONS) as KeyAction[];
 
 export interface KeyBinding {
   action: KeyAction;
@@ -84,7 +83,7 @@ export function clampBindingValue(action: KeyAction, value: number): number {
 }
 
 export function defaultKeyBindings(): KeyBinding[] {
-  return KEY_ACTIONS.map(action => ({
+  return (Object.keys(ACTIONS) as KeyAction[]).map(action => ({
     action,
     key: ACTIONS[action].defaultKey,
     value: ACTIONS[action].defaultValue,
