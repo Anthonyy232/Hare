@@ -2,7 +2,7 @@ import type { HareMessage, Replies } from '../messages';
 import { IN_SYNC_SECONDS, positionAt } from './types';
 
 const SYNC_COMMANDS = ['SYNC_PAUSE', 'SYNC_PLAY', 'SYNC_SEEK', 'SYNC_RATE', 'SYNC_DRIFT_CORRECT'] as const;
-export type SyncCommand = Extract<HareMessage, { type: (typeof SYNC_COMMANDS)[number] }>;
+type SyncCommand = Extract<HareMessage, { type: (typeof SYNC_COMMANDS)[number] }>;
 /** What sync sends to a player. */
 export type PlayerMessage =
   | Extract<HareMessage, { type: 'SYNC_ACTIVATE' | 'SYNC_DEACTIVATE' | 'SYNC_GET_POSITION' }>
