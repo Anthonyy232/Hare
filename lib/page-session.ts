@@ -135,7 +135,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   const [, hostname] = await Promise.all([
     readSettings(),
     withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-      reply => ('hostname' in reply && reply.hostname) || location.hostname,
+      reply => (!('error' in reply) && reply.hostname) || location.hostname,
       () => location.hostname,
     ),
   ]);
