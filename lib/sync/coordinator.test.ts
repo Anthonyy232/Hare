@@ -357,7 +357,7 @@ describe('SyncCoordinator', () => {
       expect(sent('SYNC_PAUSE')).toContainEqual({ tabId: 4, payload: { buffering: true, position: 20 }, frameId: 0 });
     });
 
-    it('polls stalled endpoints so a disconnected tab cannot leave sync stuck', async () => {
+    it('polls stalled videos so a disconnected tab cannot leave sync stuck', async () => {
       await coordinator.handleSyncEvent(1, event('buffering_start'));
       mockSendMessage.mockRejectedValue(new Error('Frame navigated'));
       await vi.advanceTimersByTimeAsync(10000);
@@ -469,7 +469,7 @@ describe('SyncCoordinator', () => {
       expect(sent('SYNC_GET_POSITION')).toHaveLength(10);
     });
 
-    it('does not let healthy peer responses reset failures for a dead endpoint', async () => {
+    it('does not let healthy peer responses reset failures for a dead video', async () => {
       mockSendMessage.mockImplementation(async (tabId: number, message: Message) =>
         message.type === 'SYNC_GET_POSITION' && tabId === 2 ? null : respond(tabId, message),
       );
