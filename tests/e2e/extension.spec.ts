@@ -6,9 +6,13 @@ import {
   fixture,
   openUI,
   openVideo,
+  pause,
   paused,
+  play,
   rate,
   rpc,
+  seek,
+  sendToTab,
   setSettings,
   startSync,
   storedSettings,
@@ -23,9 +27,7 @@ test('keyboard speed, seeking boundaries, and reset', async ({ extension }) => {
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
   await page.keyboard.press('s');
   await expect.poll(() => rate(page)).toBeCloseTo(1);
-  await page.locator('video').evaluate((video: HTMLVideoElement) => {
-    video.currentTime = 5;
-  });
+  await seek(page, 5);
   await page.keyboard.press('z');
   await expect.poll(() => time(page)).toBe(0);
   await page.keyboard.press('x');
@@ -55,14 +57,9 @@ test('shortcuts leave inputs, rich text, shadow inputs, and modified keys alone'
 
 test('discovers and cleans up media in pre-existing nested shadow trees', async ({ extension }) => {
   const page = await openVideo(extension.context, '?empty');
-  await expect(async () => {
-    const reply = await extension.worker.evaluate(async url => {
-      const api = (globalThis as any).chrome;
-      const tab = (await api.tabs.query({})).find((tab: any) => tab.url === url);
-      return api.tabs.sendMessage(tab.id, { type: 'GET_STATUS' }, { frameId: 0 });
-    }, page.url());
-    expect(reply).toEqual({ speeds: [] });
-  }).toPass();
+  await expect(async () =>
+    expect(await sendToTab(extension.worker, page, { type: 'GET_STATUS' })).toEqual({ speeds: [] }),
+  ).toPass();
   await page.evaluate(() => {
     const host = document.querySelector('#shadow-host')!.shadowRoot!.querySelector('#nested-host')!;
     host.attachShadow({ mode: 'open' }).innerHTML = '<div><video controls src="/media.wav"></video></div>';
@@ -492,24 +489,18 @@ test('dragging ends when pointer capture is lost and the controller can be remov
 test('sync pairs two tabs, relays play/pause/rate/seek, and stops on close', async ({ extension }) => {
   const a = await openVideo(extension.context, '?a');
   const b = await openVideo(extension.context, '?b');
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 10;
-  });
-  await b.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 15;
-  });
+  await seek(a, 10);
+  await seek(b, 15);
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(5);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
+  await play(a);
   await expect.poll(() => paused(b)).toBe(false);
   await a.keyboard.press('d');
   await expect.poll(() => rate(b)).toBeCloseTo(1.1);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
+  await pause(a);
   await expect.poll(() => paused(b)).toBe(true);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 20;
-  });
+  await seek(a, 20);
   await expect.poll(() => time(b)).toBeCloseTo(25, 1);
   await b.close();
   await expect.poll(async () => (await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(false);

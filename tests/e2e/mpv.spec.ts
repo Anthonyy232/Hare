@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
-import { expect, openUI, openVideo, paused, rate, rpc, tabId, test, time } from './fixtures/extension';
+import { expect, openUI, openVideo, paused, play, rate, rpc, seek, tabId, test, time } from './fixtures/extension';
 
 const mpvInstalled = spawnSync('mpv', ['--version']).status === 0;
 const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\hare-e2e-mpv' : '/tmp/hare-e2e-mpv.sock';
@@ -54,10 +54,7 @@ test.describe('mpv', () => {
   test('syncs a tab with mpv both ways and ends when mpv changes files', async ({ extension }) => {
     test.setTimeout(60_000);
     const page = await openVideo(extension.context, '?a');
-    const video = page.locator('video');
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 10;
-    });
+    await seek(page, 10);
     await mpvCommand('seek', 20, 'absolute+exact');
     await expect.poll(async () => (await mpvState())?.time).toBeCloseTo(20, 1);
     const popup = await openUI(extension, 'popup', page);
@@ -66,7 +63,7 @@ test.describe('mpv', () => {
     );
     expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, page), tabIdB: -1 })).toEqual({ success: true });
     expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(10, 1);
-    await video.evaluate((v: HTMLVideoElement) => v.play());
+    await play(page);
     await expect.poll(async () => (await mpvState())?.paused).toBe(false);
     // Drift correction closes the gap left by the browser's slower audio start.
     await expect

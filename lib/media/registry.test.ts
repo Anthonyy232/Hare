@@ -4,6 +4,9 @@ import { DEFAULT_SETTINGS } from '../settings/schema';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
 
+// The observer's idle deadline; far below the 5 s stale sweep, so only mutations can explain a removal.
+const OBSERVER_FLUSH_MS = 100;
+
 let registry: MediaRegistry;
 const invalidated = vi.fn();
 const handler: SiteHandler = {
@@ -57,7 +60,6 @@ describe('media lifecycle', () => {
   });
 
   it('drops a controller removed with its parent and keeps one that is reparented', async () => {
-    vi.useRealTimers();
     registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
     const [controller] = registry.connectedControllers();
     const parent = document.createElement('section');
@@ -65,12 +67,12 @@ describe('media lifecycle', () => {
     parent.append(controller.media);
     const added = document.createElement('video');
     document.body.append(added);
-    await vi.waitFor(() =>
-      expect(registry.connectedControllers().map(c => c.media)).toEqual([controller.media, added]),
-    );
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(registry.connectedControllers().map(c => c.media)).toEqual([controller.media, added]);
     expect(registry.connectedControllers()[0]).toBe(controller);
     parent.remove();
-    await vi.waitFor(() => expect(invalidated).toHaveBeenCalledWith(controller.media));
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(invalidated).toHaveBeenCalledWith(controller.media);
     expect(registry.connectedControllers().map(c => c.media)).toEqual([added]);
   });
 

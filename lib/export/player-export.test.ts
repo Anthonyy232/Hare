@@ -51,7 +51,8 @@ describe('export to desktop player', () => {
     const add = vi.spyOn(browser.downloads.onChanged, 'addListener');
     const remove = vi.spyOn(browser.downloads.onChanged, 'removeListener');
     const result = exportToPlayer(1);
-    await vi.waitFor(() => expect(add).toHaveBeenCalledOnce());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(add).toHaveBeenCalledOnce();
     const listener = add.mock.calls[0][0];
     listener({ id: 99, state: { current: 'complete' } });
     await vi.advanceTimersByTimeAsync(0);

@@ -65,11 +65,7 @@ describe('settings boundary', () => {
         stored,
       );
       expect(await loadSettings()).toEqual(stored);
-      await vi.waitFor(() =>
-        expect(changed).toHaveBeenCalledWith(
-          expect.objectContaining({ controllerOpacity: 1, blacklist: 'example.com' }),
-        ),
-      );
+      expect(changed).toHaveBeenCalledWith(expect.objectContaining({ controllerOpacity: 1, blacklist: 'example.com' }));
       unwatch();
       await saveSettings(DEFAULT_SETTINGS);
       expect(changed).toHaveBeenCalledTimes(1);

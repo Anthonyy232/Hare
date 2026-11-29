@@ -4,6 +4,10 @@ import { VideoController } from './controller';
 import { safeMedia } from './safe-media';
 import { getSiteHandler } from './site-handlers';
 
+const mount = (media: HTMLMediaElement) =>
+  new VideoController(media, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+const osdText = () => document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent;
+
 describe('controller', () => {
   let video: HTMLVideoElement;
   let controller: VideoController;
@@ -11,7 +15,7 @@ describe('controller', () => {
     vi.useFakeTimers();
     document.body.innerHTML = '<div><video></video></div>';
     video = document.querySelector('video')!;
-    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    controller = mount(video);
   });
   afterEach(() => {
     controller.destroy();
@@ -27,9 +31,7 @@ describe('controller', () => {
     expect(() => controller.setSpeed(0.07)).not.toThrow();
     expect(controller.intendedSpeed).toBe(1);
     expect(listener).not.toHaveBeenCalled();
-    expect(document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent).toBe(
-      'Speed control blocked',
-    );
+    expect(osdText()).toBe('Speed control blocked');
   });
   it('stops controlling the media once destroyed', async () => {
     const callback = vi.fn();
@@ -47,7 +49,7 @@ describe('controller', () => {
   it('does not mount inside a video matching a player selector', () => {
     controller.destroy();
     video.className = 'vjs-tech';
-    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    controller = mount(video);
     expect(video.querySelector('hare-controller')).toBeNull();
     expect(video.parentElement!.querySelector('hare-controller')).not.toBeNull();
   });
@@ -59,7 +61,7 @@ describe('controller', () => {
     root.append(video);
     // happy-dom records no mutation when a node is re-inserted in place, so watch the insertion itself.
     const insert = vi.spyOn(video, 'before');
-    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    controller = mount(video);
     await vi.advanceTimersByTimeAsync(6000);
     expect(insert).toHaveBeenCalledTimes(1);
     expect(video.previousSibling).toBe(root.querySelector('hare-controller'));
@@ -92,9 +94,7 @@ describe('controller', () => {
     );
     controller.setSpeed(3);
     vi.advanceTimersToNextFrame();
-    expect(document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent).toBe(
-      'Speed limited to 2.00×',
-    );
+    expect(osdText()).toBe('Speed limited to 2.00×');
   });
   it('puts back the chosen speed when the page resets it', () => {
     controller.setSpeed(2);
@@ -107,9 +107,7 @@ describe('controller', () => {
       throw new Error('refused');
     });
     controller.perform('faster', 0.1);
-    expect(document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent).toBe(
-      'Speed control blocked',
-    );
+    expect(osdText()).toBe('Speed control blocked');
   });
   it('honors distinct forward/backward button steps', () => {
     controller.updateSettings({
@@ -129,10 +127,10 @@ describe('controller', () => {
     controller.destroy();
     const parent = video.parentElement!;
     parent.style.position = 'static';
-    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    controller = mount(video);
     const secondVideo = document.createElement('video');
     parent.append(secondVideo);
-    const second = new VideoController(secondVideo, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    const second = mount(secondVideo);
     controller.destroy();
     expect(parent.style.position).toBe('relative');
     second.destroy();

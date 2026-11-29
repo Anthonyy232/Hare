@@ -66,6 +66,26 @@ export async function time(page: Page) {
     .first()
     .evaluate((video: HTMLVideoElement) => video.currentTime);
 }
+export async function seek(page: Page, seconds: number) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement, seconds) => {
+      video.currentTime = seconds;
+    }, seconds);
+}
+export async function play(page: Page) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.play());
+}
+export async function pause(page: Page) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.pause());
+}
 export async function storedSettings(worker: Worker): Promise<Settings> {
   return worker.evaluate(
     async key => (await (globalThis as any).chrome.storage.sync.get(key))[key],
@@ -98,8 +118,8 @@ export async function rpc(page: Page, type: string, payload?: unknown): Promise<
     payload,
   });
 }
-export async function tabId(page: Page, target: Page): Promise<number> {
-  return page.evaluate(async url => {
+export async function tabId(from: Pick<Worker, 'evaluate'>, target: Page): Promise<number> {
+  return from.evaluate(async url => {
     const tabs = await (globalThis as any).chrome.tabs.query({});
     return tabs.find((tab: any) => tab.url === url).id;
   }, target.url());
@@ -109,9 +129,9 @@ export async function startSync(popup: Page, a: Page, b: Page) {
     success: true,
   });
 }
-export async function sendToTab(page: Page, target: Page, message: unknown): Promise<any> {
-  return page.evaluate(
+export async function sendToTab(from: Pick<Worker, 'evaluate'>, target: Page, message: unknown): Promise<any> {
+  return from.evaluate(
     ({ tab, message }) => (globalThis as any).chrome.tabs.sendMessage(tab, message, { frameId: 0 }),
-    { tab: await tabId(page, target), message },
+    { tab: await tabId(from, target), message },
   );
 }
