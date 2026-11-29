@@ -12,6 +12,8 @@ export interface Settings {
   blacklist: string;
 }
 
+export const SETTINGS_STORAGE_KEY = 'hare-settings';
+
 export const OPACITY_RANGE = { MIN: 0.1, MAX: 1 } as const;
 export const BUTTON_SIZE_RANGE = { MIN: 10, MAX: 24 } as const;
 

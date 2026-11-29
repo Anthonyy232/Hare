@@ -2,13 +2,12 @@ import { storage } from '#imports';
 import { isHarePage, matchesDomain, normalizeHost } from '../hostname';
 import { clamp } from '../math';
 import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from './key-actions';
-import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, type Settings } from './schema';
+import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KEY, type Settings } from './schema';
 
-const STORAGE_KEY = 'hare-settings';
 // chrome.storage.sync's per-item quota.
 const MAX_STORED_BYTES = 8192;
 
-const settingsStorage = storage.defineItem<Settings>(`sync:${STORAGE_KEY}`, {
+const settingsStorage = storage.defineItem<Settings>(`sync:${SETTINGS_STORAGE_KEY}`, {
   defaultValue: DEFAULT_SETTINGS,
 });
 
@@ -64,7 +63,7 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   const normalized = normalizeSettings(settings);
   const errors = validateBlacklist(normalized.blacklist);
   if (errors.length) throw new Error(errors[0]);
-  if (new TextEncoder().encode(STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
+  if (new TextEncoder().encode(SETTINGS_STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
     throw new Error('Settings are too large to sync. Shorten the excluded sites list and try again.');
   }
   await settingsStorage.setValue(normalized);

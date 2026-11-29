@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
-import { expect, openUI, openVideo, rpc, tabId, test } from './fixtures/extension';
+import { expect, openUI, openVideo, paused, rate, rpc, tabId, test, time } from './fixtures/extension';
 
 const mpvInstalled = spawnSync('mpv', ['--version']).status === 0;
 const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\hare-e2e-mpv' : '/tmp/hare-e2e-mpv.sock';
@@ -72,10 +72,7 @@ test.describe('mpv', () => {
     await expect
       .poll(
         async () => {
-          const [tabTime, state] = await Promise.all([
-            video.evaluate((v: HTMLVideoElement) => v.currentTime),
-            mpvState(),
-          ]);
+          const [tabTime, state] = await Promise.all([time(page), mpvState()]);
           return Math.abs(tabTime + 10 - state!.time);
         },
         { timeout: 15_000 },
@@ -83,11 +80,11 @@ test.describe('mpv', () => {
       .toBeLessThan(0.08);
 
     await mpvCommand('set', 'pause', 'yes');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect.poll(() => paused(page)).toBe(true);
     await mpvCommand('seek', 50, 'absolute+exact');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(40, 1);
+    await expect.poll(() => time(page)).toBeCloseTo(40, 1);
     await mpvCommand('set', 'speed', '1.5');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+    await expect.poll(() => rate(page)).toBe(1.5);
     await page.keyboard.press('d');
     await expect.poll(async () => (await mpvState())?.speed).toBeCloseTo(1.6);
 
