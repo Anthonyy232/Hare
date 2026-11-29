@@ -80,12 +80,11 @@
     editingIndex = null;
   }
 
-  function handleBlur(index: number, event: Event) {
-    const target = event.target as HTMLInputElement;
+  function handleBlur(index: number, input: HTMLInputElement) {
     const { action, value } = bindings[index];
-    const next = Number.isFinite(target.valueAsNumber) ? clampBindingValue(action, target.valueAsNumber) : value;
+    const next = Number.isFinite(input.valueAsNumber) ? clampBindingValue(action, input.valueAsNumber) : value;
     if (next !== value) patch(index, { value: next });
-    target.value = String(next);
+    input.value = String(next);
     onDraftChange(false);
   }
 
@@ -145,7 +144,7 @@
                   if (event.key === 'Escape') event.currentTarget.value = binding.value.toString();
                   event.currentTarget.blur();
                 }}
-                oninput={() => onDraftChange(true)} onblur={(e) => handleBlur(index, e)} />
+                oninput={() => onDraftChange(true)} onblur={(event) => handleBlur(index, event.currentTarget)} />
               <span class="unit" aria-hidden="true">{action.value.unit}</span>
             </div>
           {/if}
