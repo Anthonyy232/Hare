@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import { isManifestUrl, MANIFEST_URL_PATTERNS } from './stream';
+import { isManifestUrl, MANIFEST_URL_PATTERNS } from './manifest-url';
 
 const KEY_PREFIX = 'manifests-';
 const MAX_MANIFESTS = 20;
