@@ -67,7 +67,7 @@ export class SyncCoordinator {
   private starting: Promise<void> | null = null;
   private teardownDone: Promise<void> = Promise.resolve();
   private driftCheckRunning = false;
-  private driftInterval: ReturnType<typeof setInterval> | null = null;
+  private driftInterval?: ReturnType<typeof setInterval>;
   private bufferStableTimers = new Map<Side, ReturnType<typeof setTimeout>>();
   private sendFailures = new Map<Side, number>();
   private storageWrites: Promise<void> = Promise.resolve();
@@ -284,10 +284,7 @@ export class SyncCoordinator {
 
   private teardown(reason: string): Promise<void> {
     this.revision++;
-    if (this.driftInterval) {
-      clearInterval(this.driftInterval);
-      this.driftInterval = null;
-    }
+    clearInterval(this.driftInterval);
     this.clearBufferTimers();
     const session = this.session;
     this.session = null;

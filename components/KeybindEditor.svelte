@@ -12,7 +12,7 @@
 
   let editingIndex: number | null = $state(null);
   let errorMessage: string | null = $state(null);
-  let errorTimeout: ReturnType<typeof setTimeout> | null = null;
+  let errorTimeout: ReturnType<typeof setTimeout> | undefined;
 
   function formatKey(key: string): string {
     if (key.startsWith('Key')) return key.slice(3);
@@ -20,8 +20,7 @@
   }
 
   function clearError() {
-    if (errorTimeout) clearTimeout(errorTimeout);
-    errorTimeout = null;
+    clearTimeout(errorTimeout);
     errorMessage = null;
   }
 
@@ -92,7 +91,7 @@
     patch(index, { force: !bindings[index].force });
   }
 
-  onDestroy(() => { if (errorTimeout) clearTimeout(errorTimeout); });
+  onDestroy(() => clearTimeout(errorTimeout));
 </script>
 
 <svelte:window onkeydowncapture={handleKeyDown} />

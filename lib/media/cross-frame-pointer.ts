@@ -52,7 +52,7 @@ export function bridgeCrossFramePointers(getControllers: () => PointerTarget[]):
     publish(buttons);
   };
 
-  let publishInterval: ReturnType<typeof setInterval> | null = null;
+  let publishInterval: ReturnType<typeof setInterval> | undefined;
   if (isChildFrame) {
     publishHitmap();
     publishInterval = setInterval(publishHitmap, HITMAP_POLL_MS);
@@ -126,7 +126,7 @@ export function bridgeCrossFramePointers(getControllers: () => PointerTarget[]):
   document.addEventListener('click', handleClick, { capture: true, signal });
 
   return () => {
-    if (publishInterval !== null) clearInterval(publishInterval);
+    clearInterval(publishInterval);
     if (isChildFrame && lastPublishedJson !== '[]') publish([]);
     listeners.abort();
     childHitmaps.clear();

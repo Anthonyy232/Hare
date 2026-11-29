@@ -24,15 +24,12 @@
   const validationErrors = $derived.by(() => settings ? validateBlacklist(settings.blacklist) : []);
   let error: string | null = $state(null);
   let conflictWarning = $state(false);
-  let saveFeedbackTimeout: ReturnType<typeof setTimeout> | null = null;
+  let saveFeedbackTimeout: ReturnType<typeof setTimeout> | undefined;
 
   function showSavedFeedback() {
-    if (saveFeedbackTimeout) clearTimeout(saveFeedbackTimeout);
+    clearTimeout(saveFeedbackTimeout);
     saved = true;
-    saveFeedbackTimeout = setTimeout(() => {
-      saved = false;
-      saveFeedbackTimeout = null;
-    }, SAVE_FEEDBACK_MS);
+    saveFeedbackTimeout = setTimeout(() => { saved = false; }, SAVE_FEEDBACK_MS);
   }
 
   async function load() {

@@ -25,7 +25,7 @@ export class SyncAgent implements SyncPlayer {
   private playRevision = 0;
   private buffering: boolean;
   private destroyed = false;
-  private seekDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private seekDebounceTimer?: ReturnType<typeof setTimeout>;
   private readonly correction: RateCorrection<void>;
   private readonly listeners = new AbortController();
 
@@ -81,11 +81,8 @@ export class SyncAgent implements SyncPlayer {
       Math.abs(safeMedia.getCurrentTime(this.media) - this.pendingSeekPosition) < IN_SYNC_SECONDS;
     this.pendingSeekPosition = null;
     if (remoteSeek) return;
-    if (this.seekDebounceTimer) clearTimeout(this.seekDebounceTimer);
-    this.seekDebounceTimer = setTimeout(() => {
-      this.seekDebounceTimer = null;
-      this.emit('seek');
-    }, SEEK_DEBOUNCE_MS);
+    clearTimeout(this.seekDebounceTimer);
+    this.seekDebounceTimer = setTimeout(() => this.emit('seek'), SEEK_DEBOUNCE_MS);
   }
 
   private handleWaiting(): void {
@@ -155,10 +152,7 @@ export class SyncAgent implements SyncPlayer {
   seek({ position, tolerance }: SeekTarget): void {
     const before = safeMedia.getCurrentTime(this.media);
     if (!Number.isFinite(position) || Math.abs(before - position) <= tolerance) return;
-    if (this.seekDebounceTimer) {
-      clearTimeout(this.seekDebounceTimer);
-      this.seekDebounceTimer = null;
-    }
+    clearTimeout(this.seekDebounceTimer);
     this.correction.restore();
     safeMedia.setCurrentTime(this.media, position);
     const after = safeMedia.getCurrentTime(this.media);
@@ -192,10 +186,7 @@ export class SyncAgent implements SyncPlayer {
 
   destroy(): void {
     this.destroyed = true;
-    if (this.seekDebounceTimer) {
-      clearTimeout(this.seekDebounceTimer);
-      this.seekDebounceTimer = null;
-    }
+    clearTimeout(this.seekDebounceTimer);
     this.correction.restore();
     this.controller.setIntendedSpeedListener(null);
     this.listeners.abort();
