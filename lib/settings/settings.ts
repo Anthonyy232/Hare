@@ -137,6 +137,9 @@ export function includeSite(blacklist: string, hostname: string): string | null 
 
 export type SiteAction = 'enable' | 'include' | 'settings';
 
+const BROADER_RULE =
+  'A broader domain or regular expression excludes this site. Edit the excluded sites in Settings to use Hare here.';
+
 /** Why Hare can't run on a page, with the step that would let it, or null when it can. */
 export function siteBlock(
   settings: Settings,
@@ -153,14 +156,22 @@ export function siteBlock(
   const { hostname } = new URL(url);
   if (!isBlacklisted(settings.blacklist, hostname)) return null;
   return includeSite(settings.blacklist, hostname) === null
-    ? {
-        reason: 'This site is excluded',
-        hint: 'A broader domain or regular expression excludes this site. Edit the excluded sites in Settings to use Hare here.',
-        action: 'settings',
-      }
+    ? { reason: 'This site is excluded', hint: BROADER_RULE, action: 'settings' }
     : {
         reason: 'This site is excluded',
         hint: 'Use Hare on this site to restore playback controls, including embedded players.',
         action: 'include',
       };
+}
+
+/** Lets Hare run on `url`, re-reading first so settings changed elsewhere survive. */
+export async function allowSite(action: Exclude<SiteAction, 'settings'>, url: string): Promise<void> {
+  const settings = await loadSettings();
+  if (action === 'enable') settings.enabled = true;
+  else {
+    const remaining = includeSite(settings.blacklist, new URL(url).hostname);
+    if (remaining === null) throw new Error(BROADER_RULE);
+    settings.blacklist = remaining;
+  }
+  await saveSettings(settings);
 }

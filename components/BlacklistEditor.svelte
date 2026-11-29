@@ -6,11 +6,6 @@
   }
 
   let { blacklist, errors, onBlacklistChange }: Props = $props();
-
-  function handleInput(event: Event) {
-    const target = event.target as HTMLTextAreaElement;
-    onBlacklistChange(target.value);
-  }
 </script>
 
 <div class="blacklist-editor">
@@ -20,7 +15,7 @@
     id="blacklist"
     class="field"
     value={blacklist}
-    oninput={handleInput}
+    oninput={(event) => onBlacklistChange(event.currentTarget.value)}
     placeholder="example.com&#10;subdomain.example.com&#10;/regex-pattern/"
     rows={8}
     spellcheck="false"
