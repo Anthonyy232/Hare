@@ -85,6 +85,17 @@ describe('controller', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(video.parentElement!.querySelector(':scope > hare-controller')).not.toBeNull();
   });
+  it('reports the speed a player caps the rate to', () => {
+    const setPlaybackRate = safeMedia.setPlaybackRate.bind(safeMedia);
+    vi.spyOn(safeMedia, 'setPlaybackRate').mockImplementation((media, rate) =>
+      setPlaybackRate(media, Math.min(rate, 2)),
+    );
+    controller.setSpeed(3);
+    vi.advanceTimersToNextFrame();
+    expect(document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent).toBe(
+      'Speed limited to 2.00×',
+    );
+  });
   it('puts back the chosen speed when the page resets it', () => {
     controller.setSpeed(2);
     video.playbackRate = 1;
