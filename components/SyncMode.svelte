@@ -124,7 +124,7 @@
 
   function openSetup() {
     showSetup = true;
-    loadCandidates();
+    void loadCandidates();
   }
 
   function cancelSetup() {
@@ -134,7 +134,7 @@
   }
 
   onMount(() => {
-    loadSyncStatus();
+    void loadSyncStatus();
     const timer = setInterval(() => { if (!loading) void loadSyncStatus(); }, 1500);
     return () => clearInterval(timer);
   });
