@@ -51,6 +51,51 @@ describe('controller', () => {
     expect(video.querySelector('hare-controller')).toBeNull();
     expect(video.parentElement!.querySelector('hare-controller')).not.toBeNull();
   });
+  it('stays put inside a shadow root that holds the media directly', async () => {
+    controller.destroy();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = host.attachShadow({ mode: 'open' });
+    root.append(video);
+    // happy-dom records no mutation when a node is re-inserted in place, so watch the insertion itself.
+    const insert = vi.spyOn(video, 'before');
+    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(insert).toHaveBeenCalledTimes(1);
+    expect(video.previousSibling).toBe(root.querySelector('hare-controller'));
+  });
+  it('stays in the media parent when the site container is not in the page', async () => {
+    controller.destroy();
+    const detached = document.createElement('div');
+    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), {
+      findContainer: () => detached,
+      shouldIgnoreVideo: () => false,
+    });
+    const parent = video.parentElement!;
+    const wrapper = parent.querySelector(':scope > hare-controller')!;
+    // happy-dom has no layout.
+    Object.defineProperty(wrapper, 'offsetParent', { get: () => wrapper.parentElement });
+    const reinsert = vi.spyOn(ResizeObserver.prototype, 'observe');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(reinsert).not.toHaveBeenCalled();
+    expect(wrapper.parentElement).toBe(parent);
+  });
+  it('puts the controller back after the page removes it', async () => {
+    document.querySelector('hare-controller')!.remove();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(video.parentElement!.querySelector(':scope > hare-controller')).not.toBeNull();
+  });
+  it('reports the speed a player caps the rate to', () => {
+    const setPlaybackRate = safeMedia.setPlaybackRate.bind(safeMedia);
+    vi.spyOn(safeMedia, 'setPlaybackRate').mockImplementation((media, rate) =>
+      setPlaybackRate(media, Math.min(rate, 2)),
+    );
+    controller.setSpeed(3);
+    vi.advanceTimersToNextFrame();
+    expect(document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent).toBe(
+      'Speed limited to 2.00×',
+    );
+  });
   it('puts back the chosen speed when the page resets it', () => {
     controller.setSpeed(2);
     video.playbackRate = 1;
