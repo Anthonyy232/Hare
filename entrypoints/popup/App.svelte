@@ -1,23 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { browser } from 'wxt/browser';
   import logo from '../../assets/logo.svg';
   import SpeedControl from '../../components/SpeedControl.svelte';
   import SyncMode from '../../components/SyncMode.svelte';
   import { exportToPlayer } from '../../lib/export/player-export';
-  import { getTabMedia, setTabSpeed } from '../../lib/messaging';
-  import { includeSite, loadSettings, type SiteAction, saveSettings, siteBlock } from '../../lib/settings/settings';
+  import { siteLabelFor } from '../../lib/hostname';
+  import { getTabMedia, type MediaSummary, mediaSummary, setTabSpeed } from '../../lib/media/tab-media';
+  import { allowSite, loadSettings, type SiteAction, siteBlock } from '../../lib/settings/settings';
   import { clampSpeed, sameSpeed } from '../../lib/speed';
-
-  interface MediaSummary {
-    videoCount: number;
-    currentSpeed: number;
-    mixedSpeeds: boolean;
-  }
-
-  function summarize(speeds: number[]): MediaSummary {
-    const currentSpeed = speeds[0] ?? 1;
-    return { videoCount: speeds.length, currentSpeed, mixedSpeeds: speeds.some(speed => !sameSpeed(speed, currentSpeed)) };
-  }
 
   const TOAST_MS = 4000;
   let status: MediaSummary | null = $state(null);
@@ -32,10 +23,10 @@
   let tabUrl = '';
   let siteLabel = $state('Current tab');
   let siteAction: SiteAction | null = $state(null);
-  let toastTimeout: ReturnType<typeof setTimeout> | null = null;
+  let toastTimeout: ReturnType<typeof setTimeout> | undefined;
 
   function showToast(message: string, error = true) {
-    if (toastTimeout) clearTimeout(toastTimeout);
+    clearTimeout(toastTimeout);
     toast = { message, error };
     toastTimeout = setTimeout(() => { toast = null; }, TOAST_MS);
   }
@@ -52,9 +43,7 @@
       if (tabId == null) throw new Error('No active tab');
       const tab = await browser.tabs.get(tabId);
       tabUrl = tab.url ?? '';
-      // Without the tabs permission, protected pages can omit their URL entirely.
-      const url = tabUrl ? new URL(tabUrl) : null;
-      siteLabel = url ? (url.protocol === 'file:' ? 'Local file' : url.hostname || 'Current tab') : 'Browser page';
+      siteLabel = siteLabelFor(tabUrl);
       const block = siteBlock(await loadSettings(), tabUrl);
       if (block) {
         nextHint = block.hint;
@@ -62,7 +51,7 @@
         throw new Error(block.reason);
       }
       const frames = await getTabMedia(tabId);
-      const result = summarize(frames.flatMap(frame => frame.speeds));
+      const result = mediaSummary(frames);
       if (!result.videoCount) {
         nextHint = frames.length ? 'Start a video, or enable audio control in Settings.' : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
         throw new Error('No media detected');
@@ -117,17 +106,10 @@
     busy = true;
     try {
       await statusRequest;
-      // Read immediately before writing so unrelated settings changed elsewhere survive.
-      const settings = await loadSettings();
-      if (action === 'enable') settings.enabled = true;
-      else {
-        const tab = await browser.tabs.get(tabId!);
-        if (tab.url !== actionUrl) throw new Error('The tab navigated. Try again on the new page.');
-        const remaining = includeSite(settings.blacklist, new URL(actionUrl).hostname);
-        if (remaining === null) throw new Error('A broader rule excludes this site. Edit the excluded sites in Settings.');
-        settings.blacklist = remaining;
+      if (action === 'include' && (await browser.tabs.get(tabId!)).url !== actionUrl) {
+        throw new Error('The tab navigated. Try again on the new page.');
       }
-      await saveSettings(settings);
+      await allowSite(action!, actionUrl);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not save site settings. Try again.');
     } finally {

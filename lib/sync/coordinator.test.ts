@@ -31,6 +31,12 @@ function respond(tabId: number, message: Message): unknown {
   return { success: true };
 }
 
+function answer(type: string, reply: () => unknown) {
+  mockSendMessage.mockImplementation(async (tabId: number, message: Message) =>
+    message.type === type ? reply() : respond(tabId, message),
+  );
+}
+
 function sent(type: string) {
   return mockSendMessage.mock.calls
     .filter(([, message]) => message.type === type)
@@ -90,9 +96,7 @@ describe('SyncCoordinator', () => {
     it('waits for an earlier asynchronous stop before starting another pair', async () => {
       await startPair(1, 2);
       const deactivation = Promise.withResolvers<{ success: true }>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_DEACTIVATE' ? deactivation.promise : respond(tabId, message),
-      );
+      answer('SYNC_DEACTIVATE', () => deactivation.promise);
       const stopped = coordinator.stop('tab was removed');
       const replacement = startPair(3, 4);
       await vi.advanceTimersByTimeAsync(0);
@@ -107,9 +111,7 @@ describe('SyncCoordinator', () => {
     it('does not create a replacement after stop arrives during teardown', async () => {
       await startPair(1, 2);
       const deactivation = Promise.withResolvers<{ success: true }>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_DEACTIVATE' ? deactivation.promise : respond(tabId, message),
-      );
+      answer('SYNC_DEACTIVATE', () => deactivation.promise);
       const replacement = startPair(3, 4);
       const rejected = expect(replacement).rejects.toThrow('cancelled');
       const stopped = coordinator.stop('user stopped sync');
@@ -126,7 +128,8 @@ describe('SyncCoordinator', () => {
         return tabId === 1 ? { success: false } : late.promise;
       });
       const rejection = expect(coordinator.start(1, 2)).rejects.toThrow('no available media');
-      await vi.waitFor(() => expect(sent('SYNC_ACTIVATE').map(call => call.tabId)).toEqual([1, 2]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_ACTIVATE').map(call => call.tabId)).toEqual([1, 2]);
       expect(sent('SYNC_DEACTIVATE')).toEqual([]);
       late.resolve({ success: true, ...position() });
       await rejection;
@@ -139,11 +142,10 @@ describe('SyncCoordinator', () => {
 
     it('cancels startup and rolls back if stop arrives during activation', async () => {
       const late = Promise.withResolvers<unknown>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_ACTIVATE' ? late.promise : respond(tabId, message),
-      );
+      answer('SYNC_ACTIVATE', () => late.promise);
       const rejection = expect(coordinator.start(1, 2)).rejects.toThrow('cancelled');
-      await vi.waitFor(() => expect(sent('SYNC_ACTIVATE')).toHaveLength(2));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_ACTIVATE')).toHaveLength(2);
       const stopped = coordinator.stop('user stopped sync');
       late.resolve({ success: true, ...position() });
       await rejection;
@@ -160,9 +162,7 @@ describe('SyncCoordinator', () => {
 
     it('refuses a second start while one is in progress', async () => {
       const late = Promise.withResolvers<unknown>();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_ACTIVATE' ? late.promise : respond(tabId, message),
-      );
+      answer('SYNC_ACTIVATE', () => late.promise);
       const first = coordinator.start(1, 2);
       await expect(coordinator.start(3, 4)).rejects.toThrow('already starting');
       late.resolve({ success: true, ...position() });
@@ -200,16 +200,13 @@ describe('SyncCoordinator', () => {
 
     it('nudges the offset, refuses non-finite updates, and refuses once sync ended', async () => {
       await startPair(1, 2, {}, { currentTime: 5 });
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_GET_POSITION' ? position({ currentTime: 10, paused: true }) : respond(tabId, message),
-      );
+      answer('SYNC_GET_POSITION', () => position({ currentTime: 10, paused: true }));
       coordinator.nudgeOffset(0.5);
       expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
-      await vi.waitFor(() =>
-        expect(sent('SYNC_DRIFT_CORRECT')).toEqual([
-          { tabId: 2, payload: { method: 'seek', position: 15.5 }, frameId: 0 },
-        ]),
-      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_DRIFT_CORRECT')).toEqual([
+        { tabId: 2, payload: { method: 'seek', position: 15.5 }, frameId: 0 },
+      ]);
       expect(() => coordinator.nudgeOffset(NaN)).toThrow('valid offset');
       expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
       await coordinator.stop('user stopped sync');
@@ -360,7 +357,7 @@ describe('SyncCoordinator', () => {
       expect(sent('SYNC_PAUSE')).toContainEqual({ tabId: 4, payload: { buffering: true, position: 20 }, frameId: 0 });
     });
 
-    it('polls stalled endpoints so a disconnected tab cannot leave sync stuck', async () => {
+    it('polls stalled videos so a disconnected tab cannot leave sync stuck', async () => {
       await coordinator.handleSyncEvent(1, event('buffering_start'));
       mockSendMessage.mockRejectedValue(new Error('Frame navigated'));
       await vi.advanceTimersByTimeAsync(10000);
@@ -371,9 +368,7 @@ describe('SyncCoordinator', () => {
       await coordinator.handleSyncEvent(1, event('buffering_start'));
       await coordinator.handleSyncEvent(2, event('buffering_start'));
       await restartWorker();
-      mockSendMessage.mockImplementation(async (tabId, message) =>
-        message.type === 'SYNC_GET_POSITION' ? position({ currentTime: 10, paused: true }) : respond(tabId, message),
-      );
+      answer('SYNC_GET_POSITION', () => position({ currentTime: 10, paused: true }));
       await vi.advanceTimersByTimeAsync(2100);
       expect(sent('SYNC_PLAY')).toHaveLength(2);
     });
@@ -474,7 +469,7 @@ describe('SyncCoordinator', () => {
       expect(sent('SYNC_GET_POSITION')).toHaveLength(10);
     });
 
-    it('does not let healthy peer responses reset failures for a dead endpoint', async () => {
+    it('does not let healthy peer responses reset failures for a dead video', async () => {
       mockSendMessage.mockImplementation(async (tabId: number, message: Message) =>
         message.type === 'SYNC_GET_POSITION' && tabId === 2 ? null : respond(tabId, message),
       );

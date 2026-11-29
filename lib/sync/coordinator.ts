@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import type { HareMessage, Reply } from '../messages';
+import type { Replies, Reply } from '../messages';
+import type { PlayerMessage } from './commands';
 import type { SyncTransport } from './transport';
 import {
   IN_SYNC_SECONDS,
@@ -8,7 +9,7 @@ import {
   NUDGE_STEPS,
   positionAt,
   type SyncEventPayload,
-  type SyncedEndpoint,
+  type SyncedVideo,
   type SyncPositionResponse,
   type SyncSession,
   type SyncStatusResponse,
@@ -30,7 +31,7 @@ const MAX_SEND_FAILURES = 5;
 type Side = 'A' | 'B';
 const opposite = (side: Side): Side => (side === 'A' ? 'B' : 'A');
 
-function isEndpointId(id: number): boolean {
+function isVideoId(id: number): boolean {
   return id === MPV_TAB_ID || (Number.isInteger(id) && id >= 0);
 }
 
@@ -40,7 +41,7 @@ function extrapolate(position: SyncPositionResponse, now: number): number {
     : positionAt(position.currentTime, position.playbackRate, position.timestamp, now);
 }
 
-function isValidReply(message: HareMessage, result: unknown): boolean {
+function isValidReply<M extends PlayerMessage>(message: M, result: Reply<M>): result is Replies[M['type']] {
   if (result == null || typeof result !== 'object') return false;
   const reply = result as Record<string, unknown>;
   if (message.type !== 'SYNC_GET_POSITION') return reply.success === true;
@@ -66,7 +67,7 @@ export class SyncCoordinator {
   private starting: Promise<void> | null = null;
   private teardownDone: Promise<void> = Promise.resolve();
   private driftCheckRunning = false;
-  private driftInterval: ReturnType<typeof setInterval> | null = null;
+  private driftInterval?: ReturnType<typeof setInterval>;
   private bufferStableTimers = new Map<Side, ReturnType<typeof setTimeout>>();
   private sendFailures = new Map<Side, number>();
   private storageWrites: Promise<void> = Promise.resolve();
@@ -77,7 +78,7 @@ export class SyncCoordinator {
 
   async start(tabIdA: number, tabIdB: number): Promise<void> {
     if (this.starting) throw new Error('Sync is already starting.');
-    if (![tabIdA, tabIdB].every(isEndpointId) || tabIdA === tabIdB) {
+    if (![tabIdA, tabIdB].every(isVideoId) || tabIdA === tabIdB) {
       throw new Error('Select two different tabs.');
     }
     this.starting = this.activatePair(tabIdA, tabIdB);
@@ -92,6 +93,7 @@ export class SyncCoordinator {
   async stop(reason: string): Promise<void> {
     const starting = this.starting;
     await this.teardown(reason);
+    // start() reports its own failure.
     await starting?.catch(() => {});
   }
 
@@ -123,7 +125,7 @@ export class SyncCoordinator {
     };
   }
 
-  hasEndpoint(tabId: number, frameId?: number): boolean {
+  hasVideo(tabId: number, frameId?: number): boolean {
     return this.sideOf(tabId, frameId) !== null;
   }
 
@@ -209,7 +211,7 @@ export class SyncCoordinator {
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
             if (result.success) return { ...result, frameId };
           } catch {
-            /* Try the next frame. Every attempted frame is deactivated if startup fails. */
+            // Try the next frame. Every attempted frame is deactivated if startup fails.
           }
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
@@ -254,12 +256,7 @@ export class SyncCoordinator {
     }
   }
 
-  private begin(
-    videoA: SyncedEndpoint,
-    a: SyncPositionResponse,
-    videoB: SyncedEndpoint,
-    b: SyncPositionResponse,
-  ): void {
+  private begin(videoA: SyncedVideo, a: SyncPositionResponse, videoB: SyncedVideo, b: SyncPositionResponse): void {
     // The two positions were read at different moments; compare them at the later one.
     const refTime = Math.max(a.timestamp, b.timestamp);
     const positionA = extrapolate(a, refTime);
@@ -282,10 +279,7 @@ export class SyncCoordinator {
 
   private teardown(reason: string): Promise<void> {
     this.revision++;
-    if (this.driftInterval) {
-      clearInterval(this.driftInterval);
-      this.driftInterval = null;
-    }
+    clearInterval(this.driftInterval);
     this.clearBufferTimers();
     const session = this.session;
     this.session = null;
@@ -326,8 +320,7 @@ export class SyncCoordinator {
 
   private sideOf(tabId: number, frameId?: number): Side | null {
     if (!this.session) return null;
-    const matches = (endpoint: SyncedEndpoint) =>
-      endpoint.tabId === tabId && (frameId == null || endpoint.frameId === frameId);
+    const matches = (video: SyncedVideo) => video.tabId === tabId && (frameId == null || video.frameId === frameId);
     if (matches(this.session.videoA)) return 'A';
     if (matches(this.session.videoB)) return 'B';
     return null;
@@ -436,7 +429,7 @@ export class SyncCoordinator {
   }
 
   /** Sends to a side of the current session. Replies that arrive after the session changed are dropped. */
-  private async sendTo<M extends HareMessage>(side: Side, message: M): Promise<Reply<M> | null> {
+  private async sendTo<M extends PlayerMessage>(side: Side, message: M): Promise<Replies[M['type']] | null> {
     const session = this.session;
     if (!session) return null;
     const { tabId, frameId } = side === 'A' ? session.videoA : session.videoB;

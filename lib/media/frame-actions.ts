@@ -1,4 +1,4 @@
-import { isKeyAction, type KeyAction } from '../settings/key-actions';
+import { isKeyAction, type KeyAction } from '../keybinds/key-actions';
 import type { ActionTarget, PointerTarget } from './controller-contracts';
 
 /**

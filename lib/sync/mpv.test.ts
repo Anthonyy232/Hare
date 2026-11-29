@@ -47,9 +47,10 @@ describe('mpv client', () => {
       { file: 'f1', seq: 5, events: [{ action: 'seek', position: 1, rate: 1 }] },
       { file: 'f1', seq: 6, events: [{ action: 'pause', position: 12, rate: 1 }] },
     ];
+    const forwarded = new Promise(resolve => onEvent.mockImplementationOnce(resolve));
     await mpv.handle({ type: 'SYNC_ACTIVATE' });
-    await vi.waitFor(() => expect(onEvent).toHaveBeenCalledOnce());
-    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'pause', position: 12 }));
+    expect(await forwarded).toEqual(expect.objectContaining({ action: 'pause', position: 12 }));
+    expect(onEvent).toHaveBeenCalledOnce();
   });
 
   it('ends the sync when mpv opens another file', async () => {

@@ -1,14 +1,13 @@
 import { storage } from '#imports';
 import { isHarePage, matchesDomain, normalizeHost } from '../hostname';
+import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from '../keybinds/key-actions';
 import { clamp } from '../math';
-import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from './key-actions';
-import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, type Settings } from './schema';
+import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KEY, type Settings } from './schema';
 
-const STORAGE_KEY = 'hare-settings';
 // chrome.storage.sync's per-item quota.
 const MAX_STORED_BYTES = 8192;
 
-const settingsStorage = storage.defineItem<Settings>(`sync:${STORAGE_KEY}`, {
+const settingsStorage = storage.defineItem<Settings>(`sync:${SETTINGS_STORAGE_KEY}`, {
   defaultValue: DEFAULT_SETTINGS,
 });
 
@@ -64,7 +63,7 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   const normalized = normalizeSettings(settings);
   const errors = validateBlacklist(normalized.blacklist);
   if (errors.length) throw new Error(errors[0]);
-  if (new TextEncoder().encode(STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
+  if (new TextEncoder().encode(SETTINGS_STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
     throw new Error('Settings are too large to sync. Shorten the excluded sites list and try again.');
   }
   await settingsStorage.setValue(normalized);
@@ -138,6 +137,9 @@ export function includeSite(blacklist: string, hostname: string): string | null 
 
 export type SiteAction = 'enable' | 'include' | 'settings';
 
+const BROADER_RULE =
+  'A broader domain or regular expression excludes this site. Edit the excluded sites in Settings to use Hare here.';
+
 /** Why Hare can't run on a page, with the step that would let it, or null when it can. */
 export function siteBlock(
   settings: Settings,
@@ -154,14 +156,22 @@ export function siteBlock(
   const { hostname } = new URL(url);
   if (!isBlacklisted(settings.blacklist, hostname)) return null;
   return includeSite(settings.blacklist, hostname) === null
-    ? {
-        reason: 'This site is excluded',
-        hint: 'A broader domain or regular expression excludes this site. Edit the excluded sites in Settings to use Hare here.',
-        action: 'settings',
-      }
+    ? { reason: 'This site is excluded', hint: BROADER_RULE, action: 'settings' }
     : {
         reason: 'This site is excluded',
         hint: 'Use Hare on this site to restore playback controls, including embedded players.',
         action: 'include',
       };
+}
+
+/** Lets Hare run on `url`, re-reading first so settings changed elsewhere survive. */
+export async function allowSite(action: Exclude<SiteAction, 'settings'>, url: string): Promise<void> {
+  const settings = await loadSettings();
+  if (action === 'enable') settings.enabled = true;
+  else {
+    const remaining = includeSite(settings.blacklist, new URL(url).hostname);
+    if (remaining === null) throw new Error(BROADER_RULE);
+    settings.blacklist = remaining;
+  }
+  await saveSettings(settings);
 }

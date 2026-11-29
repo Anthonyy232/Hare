@@ -1,4 +1,4 @@
-import { ACTIONS, type KeyAction } from '../settings/key-actions';
+import { ACTIONS, type KeyAction } from '../keybinds/key-actions';
 
 export const CONTROLLER_TAG = 'hare-controller';
 

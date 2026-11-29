@@ -64,7 +64,7 @@
       }
     },
     {
-      "includes": ["tests/e2e/fixtures/**"],
+      "includes": ["tests/e2e/fixtures/*.html"],
       "linter": {
         "enabled": false
       }

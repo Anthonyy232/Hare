@@ -2,8 +2,6 @@
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "noUncheckedIndexedAccess": false,
-    "noImplicitOverride": false,
-    "resolveJsonModule": true,
     "types": [],
     "noUnusedLocals": true,
     "noUnusedParameters": true
@@ -16,6 +14,5 @@
     "components/**/*",
     "tests/**/*.ts",
     "*.config.ts"
-  ],
-  "exclude": ["node_modules", ".output", "dist"]
+  ]
 }

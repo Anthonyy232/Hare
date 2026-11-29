@@ -1,6 +1,6 @@
 import { logger } from '../logger';
-import type { HareMessage } from '../messages';
-import { isSyncCommand, runSyncCommand, type SeekTarget, type SyncPlayer } from './commands';
+import type { Replies } from '../messages';
+import { type PlayerMessage, runSyncCommand, type SeekTarget, type SyncPlayer } from './commands';
 import { RateCorrection } from './rate-correction';
 import { MPV_TAB_ID, type SyncCandidate, type SyncEventPayload, type SyncPositionResponse } from './types';
 
@@ -54,32 +54,24 @@ export class MpvClient implements SyncPlayer {
     return this.fileTitle;
   }
 
-  async handle(message: HareMessage): Promise<unknown> {
+  handle<M extends PlayerMessage>(message: M): Promise<Replies[M['type']]>;
+  async handle(message: PlayerMessage): Promise<Replies[PlayerMessage['type']]> {
     switch (message.type) {
       case 'SYNC_ACTIVATE': {
-        try {
-          await this.correction?.restore();
-        } finally {
-          this.stop();
-        }
+        await this.restoreAndStop();
         const position = await this.state();
         this.listen();
         return { success: true, ...position };
       }
       case 'SYNC_DEACTIVATE':
-        try {
-          await this.correction?.restore();
-        } finally {
-          this.stop();
-        }
+        await this.restoreAndStop();
         return { success: true };
       case 'SYNC_GET_POSITION':
         // Restarts the event stream after the background worker restarts.
         this.listen();
         return this.state();
       default:
-        if (isSyncCommand(message)) return runSyncCommand(this, message);
-        return { success: false, error: `mpv can't handle ${message.type}.` };
+        return runSyncCommand(this, message);
     }
   }
 
@@ -180,6 +172,14 @@ export class MpvClient implements SyncPlayer {
         }
       }
     })();
+  }
+
+  private async restoreAndStop(): Promise<void> {
+    try {
+      await this.correction?.restore();
+    } finally {
+      this.stop();
+    }
   }
 
   private stop(): void {

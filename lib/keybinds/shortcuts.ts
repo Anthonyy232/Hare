@@ -1,6 +1,6 @@
-import { ACTIONS, isShortcutKey, type KeyBinding } from '../settings/key-actions';
-import type { ActionTarget } from './controller-contracts';
-import { dispatchAction } from './frame-actions';
+import type { ActionTarget } from '../media/controller-contracts';
+import { dispatchAction } from '../media/frame-actions';
+import { ACTIONS, isShortcutKey, type KeyBinding } from './key-actions';
 
 function isInputElement(element: Element): boolean {
   return (
@@ -14,11 +14,10 @@ function isInputElement(element: Element): boolean {
 
 export function listenForShortcuts(getControllers: () => ActionTarget[], getBindings: () => KeyBinding[]): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
-    // 229 is the keyCode some browsers report for keys an input method is still composing.
-    if (!isShortcutKey(event) || event.keyCode === 229 || document.designMode === 'on') return;
+    if (!isShortcutKey(event) || document.designMode === 'on') return;
     if (event.composedPath().some(target => target instanceof Element && isInputElement(target))) return;
 
-    const binding = getBindings().find(binding => binding.key && binding.key === event.code);
+    const binding = getBindings().find(binding => binding.key === event.code);
     if (!binding) return;
     if (event.repeat && !ACTIONS[binding.action].repeat) return;
     if (!dispatchAction(getControllers(), binding.action, binding.value)) return;

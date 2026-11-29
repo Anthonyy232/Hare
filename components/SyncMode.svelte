@@ -3,6 +3,7 @@
   import { browser } from 'wxt/browser';
   import type { HareMessage } from '../lib/messages';
   import { sendToBackground } from '../lib/messaging';
+  import { formatStep, offsetLabel } from '../lib/sync/format';
   import { MPV_TAB_ID, NUDGE_STEPS, type SyncCandidate, type SyncStatusResponse } from '../lib/sync/types';
 
   let { onExpandedChange }: { onExpandedChange: (expanded: boolean) => void } = $props();
@@ -29,16 +30,22 @@
   $effect(() => {
     if (!showSetup || mpvFound) return;
     const timer = setInterval(async () => {
+      // Retried on the next tick.
       const found = await sendToBackground({ type: 'GET_MPV_CANDIDATE' }).catch(() => null);
-      if (!found || loading || mpvFound) return;
+      if (!found || 'error' in found || loading || mpvFound) return;
       candidates = [...candidates, found];
     }, 2000);
     return () => clearInterval(timer);
   });
 
   async function copyScriptsFolder() {
-    await navigator.clipboard.writeText(scriptsFolder);
-    copied = true;
+    error = null;
+    try {
+      await navigator.clipboard.writeText(scriptsFolder);
+      copied = true;
+    } catch {
+      error = 'Could not copy the folder path. Select it and copy it instead.';
+    }
   }
 
   let statusRequest: Promise<void> | null = null;
@@ -50,7 +57,8 @@
 
   async function refreshSyncStatus() {
     try {
-      syncStatus = await sendToBackground({ type: 'GET_SYNC_STATUS' });
+      const reply = await sendToBackground({ type: 'GET_SYNC_STATUS' });
+      if (!('error' in reply)) syncStatus = reply;
     } catch {
       // A failed poll does not mean the session ended; keep Stop available.
     }
@@ -60,7 +68,9 @@
     loading = true;
     error = null;
     try {
-      candidates = await sendToBackground({ type: 'GET_SYNC_CANDIDATES' });
+      const reply = await sendToBackground({ type: 'GET_SYNC_CANDIDATES' });
+      if ('error' in reply) throw new Error(reply.error);
+      candidates = reply;
       selectedTabs = selectedTabs.filter(id => candidates.some(candidate => candidate.tabId === id));
     } catch {
       error = 'Could not find tabs with media. Try again.';
@@ -111,15 +121,14 @@
     } finally { loading = false; }
   }
 
-  async function changeNudgeStep(event: Event) {
-    const select = event.currentTarget as HTMLSelectElement;
+  async function changeNudgeStep(select: HTMLSelectElement) {
     await changeSync({ type: 'SET_NUDGE_STEP', payload: Number(select.value) });
     if (active) select.value = String(active.nudgeStep);
   }
 
   function openSetup() {
     showSetup = true;
-    loadCandidates();
+    void loadCandidates();
   }
 
   function cancelSetup() {
@@ -128,20 +137,8 @@
     error = null;
   }
 
-  function formatStep(step: number): string {
-    return `${Math.round(step * 1000)} ms`;
-  }
-
-  function offsetLabel(offset: number): { magnitude: string; direction: string } {
-    const absMs = Math.round(Math.abs(offset) * 1000);
-    if (absMs === 0) return { magnitude: 'in sync', direction: '' };
-    const magnitude =
-      absMs < 1000 ? `${absMs} ms` : `${(absMs / 1000).toFixed(3)} s`;
-    return { magnitude, direction: offset > 0 ? 'ahead' : 'behind' };
-  }
-
   onMount(() => {
-    loadSyncStatus();
+    void loadSyncStatus();
     const timer = setInterval(() => { if (!loading) void loadSyncStatus(); }, 1500);
     return () => clearInterval(timer);
   });
@@ -186,7 +183,7 @@
           <select
             class="step-select"
             value={active.nudgeStep}
-            onchange={changeNudgeStep}
+            onchange={(event) => changeNudgeStep(event.currentTarget)}
             disabled={loading}
             aria-label="Nudge step"
           >

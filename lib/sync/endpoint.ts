@@ -1,7 +1,7 @@
 import { type Browser, browser } from 'wxt/browser';
 import type { VideoController } from '../media/controller';
 import { primaryMedia } from '../media/detector';
-import type { HareMessage, Replies } from '../messages';
+import type { FailureReply, HareMessage, Replies, Reply } from '../messages';
 import { sendToBackground } from '../messaging';
 import { SyncAgent } from './agent';
 import { isSyncCommand, runSyncCommand } from './commands';
@@ -21,8 +21,8 @@ export class SyncEndpoint {
     return this.agent?.media === media;
   }
 
-  /** Replies to sync's messages; null for messages that aren't sync's. */
-  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Replies[keyof Replies]> | null {
+  /** Replies to sync's messages; undefined for messages that aren't sync's, since null is a real reply. */
+  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
       case 'SYNC_ACTIVATE':
         return Promise.resolve(this.activate(findControllers()));
@@ -32,7 +32,7 @@ export class SyncEndpoint {
       case 'SYNC_GET_POSITION':
         return Promise.resolve(this.agent?.getPosition() ?? null);
       default:
-        if (!isSyncCommand(message)) return null;
+        if (!isSyncCommand(message)) return undefined;
         return this.agent ? runSyncCommand(this.agent, message) : Promise.resolve({ success: false });
     }
   }
@@ -42,16 +42,18 @@ export class SyncEndpoint {
     this.agent.destroy();
     this.agent = null;
     this.stopKeepAlive();
+    // If this is lost, the coordinator still ends a side that stops answering.
     if (notifyCoordinator) sendToBackground({ type: 'STOP_SYNC' }).catch(() => {});
   }
 
-  private activate(controllers: VideoController[]): Replies['SYNC_ACTIVATE'] {
+  private activate(controllers: VideoController[]): Replies['SYNC_ACTIVATE'] | FailureReply {
     this.deactivate(false);
     const controller = primaryMedia(
       controllers.filter(({ media }) => media.isConnected && media.readyState >= HTMLMediaElement.HAVE_METADATA),
     );
     if (!controller) return { success: false, error: 'This tab has no media.' };
     this.agent = new SyncAgent(controller, event => {
+      // Unreachable background, e.g. after an update: nothing to report to.
       sendToBackground({ type: 'SYNC_EVENT', payload: event }).catch(() => {});
     });
     this.startKeepAlive();
@@ -67,6 +69,7 @@ export class SyncEndpoint {
         try {
           this.port?.postMessage({ type: 'PING' });
         } catch {
+          // Disconnected port; the next rotation reconnects.
           this.port = null;
         }
       }, KEEPALIVE_PING_MS),
@@ -83,6 +86,7 @@ export class SyncEndpoint {
       });
       this.port = port;
     } catch {
+      // Throws once an update invalidates this context.
       this.port = null;
     }
   }

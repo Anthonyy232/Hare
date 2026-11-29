@@ -34,18 +34,19 @@ export type HareMessage =
   | { type: 'SET_NUDGE_STEP'; payload: number }
   | { type: 'GET_SYNC_STATUS' };
 
-type Ack = { success: boolean; error?: string };
+type Ack = { success: boolean };
+type Done = { success: true };
+export type FailureReply = { success: false; error: string };
 
-/** Reply for each message type. Any handler may also reply `{ success: false, error }` if it throws. */
 export interface Replies {
   GET_PAGE_CONTEXT: { hostname: string };
   GET_STATUS: { speeds: number[] };
   SET_SPEED: Ack;
   FIND_MANIFEST: { url: string | null };
   GET_STREAM: StreamInfo | null;
-  SYNC_ACTIVATE: (SyncPositionResponse & { success: true }) | { success: false; error: string };
-  SYNC_DEACTIVATE: Ack;
-  SYNC_EVENT: Ack;
+  SYNC_ACTIVATE: SyncPositionResponse & Done;
+  SYNC_DEACTIVATE: Done;
+  SYNC_EVENT: Done;
   SYNC_PAUSE: Ack;
   SYNC_PLAY: Ack;
   SYNC_SEEK: Ack;
@@ -54,11 +55,11 @@ export interface Replies {
   SYNC_GET_POSITION: SyncPositionResponse | null;
   GET_SYNC_CANDIDATES: SyncCandidate[];
   GET_MPV_CANDIDATE: SyncCandidate | null;
-  START_SYNC: Ack;
-  STOP_SYNC: Ack;
-  NUDGE_OFFSET: Ack;
-  SET_NUDGE_STEP: Ack;
+  START_SYNC: Done;
+  STOP_SYNC: Done;
+  NUDGE_OFFSET: Done;
+  SET_NUDGE_STEP: Done;
   GET_SYNC_STATUS: SyncStatusResponse;
 }
 
-export type Reply<M extends HareMessage> = Replies[M['type']];
+export type Reply<M extends HareMessage> = Replies[M['type']] | FailureReply;

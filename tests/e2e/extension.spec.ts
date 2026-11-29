@@ -1,6 +1,25 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { expect, fixture, openUI, openVideo, rate, rpc, setSettings, tabId, test } from './fixtures/extension';
+import {
+  expect,
+  failNextStorageSet,
+  fixture,
+  openUI,
+  openVideo,
+  pause,
+  paused,
+  play,
+  rate,
+  rpc,
+  seek,
+  sendToTab,
+  setSettings,
+  startSync,
+  storedSettings,
+  tabId,
+  test,
+  time,
+} from './fixtures/extension';
 
 test('keyboard speed, seeking boundaries, and reset', async ({ extension }) => {
   const page = await openVideo(extension.context);
@@ -8,13 +27,11 @@ test('keyboard speed, seeking boundaries, and reset', async ({ extension }) => {
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
   await page.keyboard.press('s');
   await expect.poll(() => rate(page)).toBeCloseTo(1);
-  await page.locator('video').evaluate((video: HTMLVideoElement) => {
-    video.currentTime = 5;
-  });
+  await seek(page, 5);
   await page.keyboard.press('z');
-  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(0);
+  await expect.poll(() => time(page)).toBe(0);
   await page.keyboard.press('x');
-  await expect.poll(() => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(10);
+  await expect.poll(() => time(page)).toBe(10);
   await page.keyboard.press('d');
   await page.keyboard.press('r');
   await expect.poll(() => rate(page)).toBe(1);
@@ -40,14 +57,9 @@ test('shortcuts leave inputs, rich text, shadow inputs, and modified keys alone'
 
 test('discovers and cleans up media in pre-existing nested shadow trees', async ({ extension }) => {
   const page = await openVideo(extension.context, '?empty');
-  await expect(async () => {
-    const reply = await extension.worker.evaluate(async url => {
-      const api = (globalThis as any).chrome;
-      const tab = (await api.tabs.query({})).find((tab: any) => tab.url === url);
-      return api.tabs.sendMessage(tab.id, { type: 'GET_STATUS' }, { frameId: 0 });
-    }, page.url());
-    expect(reply).toEqual({ speeds: [] });
-  }).toPass();
+  await expect(async () =>
+    expect(await sendToTab(extension.worker, page, { type: 'GET_STATUS' })).toEqual({ speeds: [] }),
+  ).toPass();
   await page.evaluate(() => {
     const host = document.querySelector('#shadow-host')!.shadowRoot!.querySelector('#nested-host')!;
     host.attachShadow({ mode: 'open' }).innerHTML = '<div><video controls src="/media.wav"></video></div>';
@@ -180,6 +192,10 @@ test('popup commits complete decimal input and reflects actual media speed', asy
   await popup.locator('h1').click();
   expect(await rate(page)).toBe(1.75);
   await expect(input).toHaveValue('1.75');
+  await input.fill('1.3');
+  await input.press('Escape');
+  await expect(input).toHaveValue('1.75');
+  expect(await rate(page)).toBe(1.75);
   await popup.getByRole('button', { name: 'Reset speed to 1×' }).click();
   await expect.poll(() => rate(page)).toBe(1);
   await popup.locator('.popup').screenshot({ path: testInfo.outputPath('popup.png') });
@@ -332,14 +348,7 @@ test('settings save follows value drafts and invalid patterns are explained', as
 test('settings save failure keeps the draft editable and retry succeeds', async ({ extension }) => {
   const page = await openUI(extension, 'options');
   await page.locator('#blacklist').fill('example.com');
-  await page.evaluate(() => {
-    const api = (globalThis as any).chrome.storage.sync;
-    const original = api.set.bind(api);
-    api.set = () => {
-      api.set = original;
-      return Promise.reject(new Error('Storage temporarily unavailable'));
-    };
-  });
+  await failNextStorageSet(page);
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('alert')).toContainText('Storage temporarily unavailable');
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
@@ -363,9 +372,7 @@ test('popup restores an excluded site and its embedded media while preserving ot
   await popup.getByRole('button', { name: 'Use Hare on this site', exact: true }).click();
   await expect(media).toHaveCount(1);
   await expect(popup.locator('.speed-display')).toBeVisible();
-  const stored = await extension.worker.evaluate(
-    async () => (await (globalThis as any).chrome.storage.sync.get('hare-settings'))['hare-settings'],
-  );
+  const stored = await storedSettings(extension.worker);
   expect(stored.blacklist.trim()).toBe('example.com');
   expect(stored.controllerOpacity).toBe(0.7);
 });
@@ -378,14 +385,7 @@ test('popup preserves regex exclusions, recovers failed site saves, and can enab
   await expect(popup.getByRole('button', { name: 'Use Hare on this site', exact: true })).toHaveCount(0);
   await setSettings(extension.worker, { blacklist: '127.0.0.1' });
   await expect(video.locator('hare-controller')).toHaveCount(0);
-  await popup.evaluate(() => {
-    const api = (globalThis as any).chrome.storage.sync;
-    const original = api.set.bind(api);
-    api.set = () => {
-      api.set = original;
-      return Promise.reject(new Error('Storage temporarily unavailable'));
-    };
-  });
+  await failNextStorageSet(popup);
   await popup.getByRole('button', { name: 'Use Hare on this site', exact: true }).click();
   await expect(popup.getByRole('alert')).toContainText('Storage temporarily unavailable');
   await expect(video.locator('hare-controller')).toHaveCount(0);
@@ -405,10 +405,7 @@ test('popup follows navigation in its target tab before restoring a site', async
   await video.goto(fixture.replace('127.0.0.1', 'localhost'));
   await expect(popup.getByText('localhost', { exact: true })).toBeVisible();
   await popup.getByRole('button', { name: 'Use Hare on this site', exact: true }).click();
-  const blacklist = () =>
-    extension.worker.evaluate(async () =>
-      (await (globalThis as any).chrome.storage.sync.get('hare-settings'))['hare-settings'].blacklist.split('\n'),
-    );
+  const blacklist = async () => (await storedSettings(extension.worker)).blacklist.split('\n');
   await expect.poll(blacklist).not.toContain('localhost');
   expect(await blacklist()).toContain('127.0.0.1');
 });
@@ -492,27 +489,19 @@ test('dragging ends when pointer capture is lost and the controller can be remov
 test('sync pairs two tabs, relays play/pause/rate/seek, and stops on close', async ({ extension }) => {
   const a = await openVideo(extension.context, '?a');
   const b = await openVideo(extension.context, '?b');
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 10;
-  });
-  await b.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 15;
-  });
+  await seek(a, 10);
+  await seek(b, 15);
   const popup = await openUI(extension, 'popup', a);
-  const tabIdA = await tabId(popup, a),
-    tabIdB = await tabId(popup, b);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA, tabIdB })).toEqual({ success: true });
+  await startSync(popup, a, b);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(5);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await play(a);
+  await expect.poll(() => paused(b)).toBe(false);
   await a.keyboard.press('d');
   await expect.poll(() => rate(b)).toBeCloseTo(1.1);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-  await a.locator('video').evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 20;
-  });
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(25, 1);
+  await pause(a);
+  await expect.poll(() => paused(b)).toBe(true);
+  await seek(a, 20);
+  await expect.poll(() => time(b)).toBeCloseTo(25, 1);
   await b.close();
   await expect.poll(async () => (await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(false);
 });
@@ -522,11 +511,8 @@ test('replacing a sync session does not deactivate the newly paired agents', asy
   const b = await openVideo(extension.context, '?b');
   const c = await openVideo(extension.context, '?c');
   const popup = await openUI(extension, 'popup', a);
-  const tabIdA = await tabId(popup, a),
-    tabIdB = await tabId(popup, b),
-    tabIdC = await tabId(popup, c);
-  expect((await rpc(popup, 'START_SYNC', { tabIdA, tabIdB })).success).toBe(true);
-  expect((await rpc(popup, 'START_SYNC', { tabIdA, tabIdB: tabIdC })).success).toBe(true);
+  await startSync(popup, a, b);
+  await startSync(popup, a, c);
   await a.keyboard.press('d');
   await expect.poll(() => rate(c)).toBeCloseTo(1.1);
   expect(await rate(b)).toBe(1);
@@ -610,9 +596,7 @@ test('replacing a paired media source ends the old sync session', async ({ exten
   const a = await openVideo(extension.context, '?a');
   const b = await openVideo(extension.context, '?b');
   const popup = await openUI(extension, 'popup', a);
-  const tabIdA = await tabId(popup, a),
-    tabIdB = await tabId(popup, b);
-  expect((await rpc(popup, 'START_SYNC', { tabIdA, tabIdB })).success).toBe(true);
+  await startSync(popup, a, b);
   await a.locator('video').evaluate((video: HTMLVideoElement) => {
     video.src = '/media.wav?next';
   });

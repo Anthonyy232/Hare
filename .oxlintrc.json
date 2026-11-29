@@ -29,7 +29,7 @@
     "typescript/restrict-template-expressions": "error",
     "typescript/unbound-method": "error"
   },
-  "ignorePatterns": ["site/**", "tests/e2e/fixtures/**"],
+  "ignorePatterns": ["site/**", "tests/e2e/fixtures/*.html"],
   "overrides": [
     {
       "files": ["**/*.test.ts", "tests/**"],

@@ -1,0 +1,52 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describeStream } from './stream';
+
+function media(props: Partial<Record<keyof HTMLMediaElement, unknown>> = {}): HTMLMediaElement {
+  const element = document.createElement('video');
+  for (const [name, value] of Object.entries({ mediaKeys: null, ...props }))
+    Object.defineProperty(element, name, { value });
+  return element;
+}
+
+describe('describeStream', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('has nothing to hand over for a live MediaStream', () => {
+    expect(describeStream(media({ srcObject: new MediaStream() }))).toBeNull();
+  });
+
+  it('flags encrypted media', () => {
+    expect(describeStream(media({ mediaKeys: {} }))?.encrypted).toBe(true);
+  });
+
+  it('starts live streams from the beginning', () => {
+    expect(describeStream(media({ duration: Infinity, currentTime: 40 }))?.time).toBe(0);
+  });
+
+  it('reads the position past a site override of currentTime', () => {
+    expect(describeStream(media({ duration: 60, currentTime: 40 }))?.time).toBe(0);
+  });
+
+  it('hands over only http and file sources', () => {
+    expect(describeStream(media({ currentSrc: 'blob:https://site.test/1' }))?.src).toBeNull();
+    expect(describeStream(media({ currentSrc: 'file:///v.mp4' }))?.src).toBe('file:///v.mp4');
+  });
+
+  it('lists only requests that name a manifest', () => {
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue(
+      [
+        'https://media.test/a.m3u8?token=1',
+        'https://media.test/b.mpd#t=5',
+        'https://media.test/proxy?url=e.m3u8',
+        'https://media.test/c.m3u8/seg.ts',
+        'https://media.test/d.mpdx',
+        'https://media.test/seg.ts',
+      ].map(name => ({ name })) as never,
+    );
+    expect(describeStream(media())?.manifests).toEqual([
+      'https://media.test/a.m3u8?token=1',
+      'https://media.test/b.mpd#t=5',
+      'https://media.test/proxy?url=e.m3u8',
+    ]);
+  });
+});

@@ -56,7 +56,6 @@ class FirefoxFlows(unittest.TestCase):
         cls.driver.set_context("content")
         WebDriverWait(cls.driver, 15).until(EC.text_to_be_present_in_element((By.TAG_NAME, "body"), "Core settings"))
         cls.options_handle = cls.driver.current_window_handle
-        cls.defaults = cls.driver.execute_async_script("const done=arguments[0];browser.storage.sync.get('hare-settings').then(x=>done(x['hare-settings']))")
         (OUTPUT / "environment.json").write_text(json.dumps(cls.driver.capabilities, indent=2))
 
     def setUp(self):
@@ -67,7 +66,7 @@ class FirefoxFlows(unittest.TestCase):
                 self.d.close()
         self.d.switch_to.window(self.options_handle)
         self.rpc("STOP_SYNC")
-        self.promise("browser.storage.sync.set({'hare-settings':arguments[0]})", self.defaults)
+        self.promise("browser.storage.sync.remove('hare-settings')")
         self.d.refresh()
         self.until(lambda: "All changes saved" in self.body())
 

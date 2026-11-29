@@ -3,8 +3,14 @@ import { ObserverPool } from './observer-pool';
 
 describe('ObserverPool', () => {
   let pool: ObserverPool;
-  afterEach(() => pool?.disconnect());
+  // Past the idle-callback deadline.
+  const flush = () => vi.advanceTimersByTimeAsync(100);
+  afterEach(() => {
+    pool?.disconnect();
+    vi.useRealTimers();
+  });
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     document.body.innerHTML = '';
   });
 
@@ -21,13 +27,16 @@ describe('ObserverPool', () => {
     pool.scan();
     const video = document.createElement('video');
     inner.append(video);
-    await vi.waitFor(() => expect(found).toEqual([video]));
+    await flush();
+    expect(found).toEqual([video]);
     expect(onNodesRemoved).not.toHaveBeenCalled();
     host.remove();
-    await vi.waitFor(() => expect(onNodesRemoved).toHaveBeenCalledOnce());
+    await flush();
+    expect(onNodesRemoved).toHaveBeenCalledOnce();
     const survivor = document.createElement('video');
     document.body.append(survivor);
-    await vi.waitFor(() => expect(found).toEqual([video, survivor]));
+    await flush();
+    expect(found).toEqual([video, survivor]);
   });
 
   it('does not report media added and removed before the batch flushes', async () => {
@@ -42,6 +51,7 @@ describe('ObserverPool', () => {
     video.remove();
     const survivor = document.createElement('video');
     document.body.append(survivor);
-    await vi.waitFor(() => expect(found).toEqual([survivor]));
+    await flush();
+    expect(found).toEqual([survivor]);
   });
 });

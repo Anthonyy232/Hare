@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import type { KeyBinding } from './key-actions';
+import type { KeyBinding } from '../keybinds/key-actions';
 import { DEFAULT_SETTINGS } from './schema';
 import {
+  allowSite,
   includeSite,
   isBlacklisted,
   loadSettings,
@@ -54,7 +55,8 @@ describe('stored key bindings', () => {
 describe('settings boundary', () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it('persists normalized settings and stops notifying after unwatch', async () => {
+  it('reads defaults from empty storage, then persists normalized settings until unwatch', async () => {
+    expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
     const changed = vi.fn();
     const unwatch = watchSettings(changed);
     try {
@@ -63,11 +65,7 @@ describe('settings boundary', () => {
         stored,
       );
       expect(await loadSettings()).toEqual(stored);
-      await vi.waitFor(() =>
-        expect(changed).toHaveBeenCalledWith(
-          expect.objectContaining({ controllerOpacity: 1, blacklist: 'example.com' }),
-        ),
-      );
+      expect(changed).toHaveBeenCalledWith(expect.objectContaining({ controllerOpacity: 1, blacklist: 'example.com' }));
       unwatch();
       await saveSettings(DEFAULT_SETTINGS);
       expect(changed).toHaveBeenCalledTimes(1);
@@ -181,5 +179,30 @@ describe('site exclusions', () => {
     expect(isBlacklisted(blacklist, 'youtube.com')).toBe(true);
     expect(isBlacklisted(blacklist, 'example.net')).toBe(true);
     expect(isBlacklisted(blacklist, 'example.com')).toBe(false);
+  });
+});
+
+describe('site actions', () => {
+  beforeEach(() => fakeBrowser.reset());
+
+  it('turns Hare on and keeps the other settings', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, enabled: false, controllerOpacity: 0.5 });
+    await allowSite('enable', 'https://example.com/');
+    expect(await loadSettings()).toEqual({ ...DEFAULT_SETTINGS, controllerOpacity: 0.5 });
+  });
+
+  it('includes an excluded site', async () => {
+    await saveSettings({ ...DEFAULT_SETTINGS, blacklist: 'player.example.com\nother.test' });
+    await allowSite('include', 'https://player.example.com/watch');
+    expect((await loadSettings()).blacklist).toBe('other.test');
+  });
+
+  it('explains, without saving, when a broader rule still excludes the site', async () => {
+    const settings = { ...DEFAULT_SETTINGS, blacklist: 'example.com\nplayer.example.com' };
+    await saveSettings(settings);
+    await expect(allowSite('include', 'https://player.example.com/')).rejects.toThrow(
+      siteBlock(settings, 'https://player.example.com/')!.hint,
+    );
+    expect(await loadSettings()).toEqual(settings);
   });
 });

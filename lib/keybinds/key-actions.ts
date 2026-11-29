@@ -49,7 +49,6 @@ export const ACTIONS = {
 } satisfies Record<string, ActionDefinition>;
 
 export type KeyAction = keyof typeof ACTIONS;
-const KEY_ACTIONS = Object.keys(ACTIONS) as KeyAction[];
 
 export interface KeyBinding {
   action: KeyAction;
@@ -58,9 +57,20 @@ export interface KeyBinding {
   force: boolean;
 }
 
-/** Shortcuts are single keys: no modifiers, and not a key an input method is still composing. */
+/** Shortcuts are single keys with a code: no modifiers, and not a key an input method is still composing. */
 export function isShortcutKey(event: KeyboardEvent): boolean {
-  return !event.isComposing && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
+  return (
+    event.code !== '' &&
+    !event.isComposing &&
+    // 229 is the keyCode some browsers report for keys an input method is still composing.
+    event.keyCode !== 229 &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    // Modifier keys themselves: Linux AltGr sets no flag; OS is the Windows/Super key in older Firefox.
+    !/^(Control|Alt|Meta|Shift|OS)/.test(event.code)
+  );
 }
 
 export function isKeyAction(value: unknown): value is KeyAction {
@@ -73,7 +83,7 @@ export function clampBindingValue(action: KeyAction, value: number): number {
 }
 
 export function defaultKeyBindings(): KeyBinding[] {
-  return KEY_ACTIONS.map(action => ({
+  return (Object.keys(ACTIONS) as KeyAction[]).map(action => ({
     action,
     key: ACTIONS[action].defaultKey,
     value: ACTIONS[action].defaultValue,

@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
-import type { HareMessage, Reply } from './messages';
+import type { FailureReply, HareMessage, Reply } from './messages';
 
 /** The reply to a request whose handler threw. */
-export function failureReply(error: unknown) {
-  return { success: false, error: error instanceof Error ? error.message : String(error) } as const;
+export function failureReply(error: unknown): FailureReply {
+  return { success: false, error: error instanceof Error ? error.message : String(error) };
 }
 
 export async function withTimeout<T>(request: Promise<T>, timeoutMs = 2500): Promise<T> {
@@ -36,6 +36,7 @@ export async function getFrameIds(tabId: number): Promise<number[]> {
     const frames = await withTimeout(browser.webNavigation.getAllFrames({ tabId }));
     return frames?.length ? frames.map(frame => frame.frameId) : [0];
   } catch {
+    // The top frame can be asked without the frame list.
     return [0];
   }
 }
@@ -54,20 +55,4 @@ export async function askEveryFrame<M extends HareMessage>(
     ),
   );
   return replies.filter(reply => reply !== null);
-}
-
-/** Sets the speed of all media in a tab. False when there is none, or some could not be set. */
-export async function setTabSpeed(tabId: number, speed: number): Promise<boolean> {
-  const frames = (await getTabMedia(tabId)).filter(frame => frame.speeds.length > 0);
-  const results = await Promise.allSettled(
-    frames.map(frame => sendToTab(tabId, { type: 'SET_SPEED', payload: speed }, frame.frameId)),
-  );
-  return results.length > 0 && results.every(result => result.status === 'fulfilled' && result.value.success);
-}
-
-export async function getTabMedia(tabId: number): Promise<Array<{ frameId: number; speeds: number[] }>> {
-  return (await askEveryFrame(tabId, { type: 'GET_STATUS' })).map(({ frameId, reply }) => ({
-    frameId,
-    speeds: reply.speeds ?? [],
-  }));
 }

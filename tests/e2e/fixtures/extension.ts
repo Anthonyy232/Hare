@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { type BrowserContext, test as base, chromium, expect, type Page, type Worker } from '@playwright/test';
-import { DEFAULT_SETTINGS, type Settings } from '../../../lib/settings/schema';
+import { SETTINGS_STORAGE_KEY, type Settings } from '../../../lib/settings/schema';
 
 export { expect };
 export const fixture = 'http://127.0.0.1:41739/video.html';
@@ -22,9 +22,8 @@ export const test = base.extend<{ extension: { context: BrowserContext; worker: 
     try {
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
       const id = new URL(worker.url()).hostname;
-      await worker.evaluate(async settings => {
-        await (globalThis as any).chrome.storage.sync.set({ 'hare-settings': settings });
-      }, DEFAULT_SETTINGS);
+      // The worker is reported before its script has run; requests before then miss its listeners.
+      await worker.evaluate(() => {});
       await use({ context, worker, id });
     } finally {
       await context.close();
@@ -55,12 +54,63 @@ export async function rate(page: Page) {
     .first()
     .evaluate((video: HTMLVideoElement) => video.playbackRate);
 }
+export async function paused(page: Page) {
+  return page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.paused);
+}
+export async function time(page: Page) {
+  return page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.currentTime);
+}
+export async function seek(page: Page, seconds: number) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement, seconds) => {
+      video.currentTime = seconds;
+    }, seconds);
+}
+export async function play(page: Page) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.play());
+}
+export async function pause(page: Page) {
+  await page
+    .locator('video')
+    .first()
+    .evaluate((video: HTMLVideoElement) => video.pause());
+}
+export async function storedSettings(worker: Worker): Promise<Settings> {
+  return worker.evaluate(
+    async key => (await (globalThis as any).chrome.storage.sync.get(key))[key],
+    SETTINGS_STORAGE_KEY,
+  );
+}
 export async function setSettings(worker: Worker, patch: Partial<Settings>) {
-  await worker.evaluate(async patch => {
-    const api = (globalThis as any).chrome;
-    const stored = await api.storage.sync.get('hare-settings');
-    await api.storage.sync.set({ 'hare-settings': { ...stored['hare-settings'], ...patch } });
-  }, patch);
+  await worker.evaluate(
+    async ({ key, patch }) => {
+      const api = (globalThis as any).chrome;
+      const stored = await api.storage.sync.get(key);
+      await api.storage.sync.set({ [key]: { ...stored[key], ...patch } });
+    },
+    { key: SETTINGS_STORAGE_KEY, patch },
+  );
+}
+export async function failNextStorageSet(page: Page) {
+  await page.evaluate(() => {
+    const api = (globalThis as any).chrome.storage.sync;
+    const original = api.set.bind(api);
+    api.set = () => {
+      api.set = original;
+      return Promise.reject(new Error('Storage temporarily unavailable'));
+    };
+  });
 }
 export async function rpc(page: Page, type: string, payload?: unknown): Promise<any> {
   return page.evaluate(({ type, payload }) => (globalThis as any).chrome.runtime.sendMessage({ type, payload }), {
@@ -68,9 +118,20 @@ export async function rpc(page: Page, type: string, payload?: unknown): Promise<
     payload,
   });
 }
-export async function tabId(page: Page, target: Page): Promise<number> {
-  return page.evaluate(async url => {
+export async function tabId(from: Pick<Worker, 'evaluate'>, target: Page): Promise<number> {
+  return from.evaluate(async url => {
     const tabs = await (globalThis as any).chrome.tabs.query({});
     return tabs.find((tab: any) => tab.url === url).id;
   }, target.url());
+}
+export async function startSync(popup: Page, a: Page, b: Page) {
+  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
+    success: true,
+  });
+}
+export async function sendToTab(from: Pick<Worker, 'evaluate'>, target: Page, message: unknown): Promise<any> {
+  return from.evaluate(
+    ({ tab, message }) => (globalThis as any).chrome.tabs.sendMessage(tab, message, { frameId: 0 }),
+    { tab: await tabId(from, target), message },
+  );
 }

@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
-import { expect, openUI, openVideo, rpc, tabId, test } from './fixtures/extension';
+import { expect, openUI, openVideo, paused, play, rate, rpc, seek, tabId, test, time } from './fixtures/extension';
 
 const mpvInstalled = spawnSync('mpv', ['--version']).status === 0;
 const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\hare-e2e-mpv' : '/tmp/hare-e2e-mpv.sock';
@@ -54,10 +54,7 @@ test.describe('mpv', () => {
   test('syncs a tab with mpv both ways and ends when mpv changes files', async ({ extension }) => {
     test.setTimeout(60_000);
     const page = await openVideo(extension.context, '?a');
-    const video = page.locator('video');
-    await video.evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 10;
-    });
+    await seek(page, 10);
     await mpvCommand('seek', 20, 'absolute+exact');
     await expect.poll(async () => (await mpvState())?.time).toBeCloseTo(20, 1);
     const popup = await openUI(extension, 'popup', page);
@@ -66,16 +63,13 @@ test.describe('mpv', () => {
     );
     expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, page), tabIdB: -1 })).toEqual({ success: true });
     expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(10, 1);
-    await video.evaluate((v: HTMLVideoElement) => v.play());
+    await play(page);
     await expect.poll(async () => (await mpvState())?.paused).toBe(false);
     // Drift correction closes the gap left by the browser's slower audio start.
     await expect
       .poll(
         async () => {
-          const [tabTime, state] = await Promise.all([
-            video.evaluate((v: HTMLVideoElement) => v.currentTime),
-            mpvState(),
-          ]);
+          const [tabTime, state] = await Promise.all([time(page), mpvState()]);
           return Math.abs(tabTime + 10 - state!.time);
         },
         { timeout: 15_000 },
@@ -83,11 +77,11 @@ test.describe('mpv', () => {
       .toBeLessThan(0.08);
 
     await mpvCommand('set', 'pause', 'yes');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await expect.poll(() => paused(page)).toBe(true);
     await mpvCommand('seek', 50, 'absolute+exact');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(40, 1);
+    await expect.poll(() => time(page)).toBeCloseTo(40, 1);
     await mpvCommand('set', 'speed', '1.5');
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.playbackRate)).toBe(1.5);
+    await expect.poll(() => rate(page)).toBe(1.5);
     await page.keyboard.press('d');
     await expect.poll(async () => (await mpvState())?.speed).toBeCloseTo(1.6);
 

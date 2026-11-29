@@ -1,7 +1,7 @@
 <script lang="ts">
   import controllerCSS from '../assets/controller.css?raw';
+  import { ACTIONS } from '../lib/keybinds/key-actions';
   import { applyAppearance, createControllerView } from '../lib/media/controller-view';
-  import { ACTIONS } from '../lib/settings/key-actions';
   import { formatSpeed, SPEED } from '../lib/speed';
 
   let { opacity, size, startHidden }: { opacity: number; size: number; startHidden: boolean } = $props();
