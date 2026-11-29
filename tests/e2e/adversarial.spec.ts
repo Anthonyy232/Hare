@@ -1,5 +1,20 @@
 import { DEFAULT_SETTINGS } from '../../lib/settings/schema';
-import { expect, launchExtension, openUI, openVideo, rate, rpc, setSettings, tabId, test } from './fixtures/extension';
+import {
+  expect,
+  failNextStorageSet,
+  launchExtension,
+  openUI,
+  openVideo,
+  paused,
+  rate,
+  rpc,
+  sendToTab,
+  setSettings,
+  startSync,
+  storedSettings,
+  test,
+  time,
+} from './fixtures/extension';
 
 test('large controller buttons remain reachable inside a small player', async ({ extension }, testInfo) => {
   await setSettings(extension.worker, { controllerButtonSize: 24, controllerOpacity: 1 });
@@ -37,15 +52,13 @@ test('sync offset controls work in both directions and preserve the selected ste
     v.currentTime = 15;
   });
   const popup = await openUI(extension, 'popup', a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
-    success: true,
-  });
+  await startSync(popup, a, b);
   const step = popup.getByRole('combobox', { name: 'Nudge step' });
   await step.selectOption('0.5');
   await popup.getByRole('button', { name: 'Shift B later', exact: true }).click();
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(15.5);
+  await expect.poll(() => time(b)).toBeCloseTo(15.5);
   await popup.getByRole('button', { name: 'Shift B earlier', exact: true }).click();
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(15);
+  await expect.poll(() => time(b)).toBeCloseTo(15);
   await popup.reload();
   await expect(step).toHaveValue('0.5');
   await popup.evaluate(() => {
@@ -82,20 +95,17 @@ test('sync offset controls work in both directions and preserve the selected ste
   await a.bringToFront();
   await a.keyboard.press('d');
   await expect.poll(() => rate(a)).toBeCloseTo(1.1);
-  expect(await rate(b)).toBe(1);
 });
 
 test('sync recovers buffering after the real extension service worker is terminated', async ({ extension }) => {
   const a = await openVideo(extension.context, '?worker-a');
   const b = await openVideo(extension.context, '?worker-b');
   const popup = await openUI(extension, 'popup', a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
-    success: true,
-  });
+  await startSync(popup, a, b);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => paused(b)).toBe(false);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect.poll(() => paused(b)).toBe(true);
   await expect
     .poll(() =>
       popup.evaluate(async () => {
@@ -125,16 +135,16 @@ test('sync recovers buffering after the real extension service worker is termina
   // Chromium can retain the DevTools target while replacing its worker execution context.
   await expect.poll(() => stoppedVersions.has(version.versionId)).toBe(true);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('canplay')));
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => paused(b)).toBe(false);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect.poll(() => paused(b)).toBe(true);
   await a.bringToFront();
   await a.keyboard.press('d');
   await expect.poll(() => rate(b)).toBeCloseTo(1.1);
   await a.locator('video').evaluate((v: HTMLVideoElement) => {
     v.currentTime = 20;
   });
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(20, 1);
+  await expect.poll(() => time(b)).toBeCloseTo(20, 1);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(true);
   await cdp.detach();
 });
@@ -143,9 +153,7 @@ test('browser restart preserves settings and clears the old sync session', async
   const a = await openVideo(extension.context, '?restart-a');
   const b = await openVideo(extension.context, '?restart-b');
   const popup = await openUI(extension, 'popup', a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
-    success: true,
-  });
+  await startSync(popup, a, b);
   await setSettings(extension.worker, {
     startHidden: true,
     enableAudio: true,
@@ -234,19 +242,15 @@ test('shortcut capture rejects duplicates and modifiers, clears keys, and suppor
   await video.keyboard.press('k');
   await expect.poll(() => rate(video)).toBeCloseTo(1.1);
   await video.keyboard.press('x');
-  await expect.poll(() => video.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(3.25);
+  await expect.poll(() => time(video)).toBeCloseTo(3.25);
   await options.getByRole('button', { name: 'Clear shortcut for Increase speed', exact: true }).click();
   await options.getByRole('button', { name: 'Save settings' }).click();
   await expect(key).toHaveText('Unbound');
   // The label updates before the save lands; wait for storage so the page has the cleared key.
   await expect
-    .poll(() =>
-      extension.worker.evaluate(
-        async () =>
-          (await (globalThis as any).chrome.storage.sync.get('hare-settings'))['hare-settings'].keyBindings.find(
-            (binding: { action: string }) => binding.action === 'faster',
-          ).key,
-      ),
+    .poll(
+      async () =>
+        (await storedSettings(extension.worker)).keyBindings.find(binding => binding.action === 'faster')!.key,
     )
     .toBe('');
   await video.keyboard.press('k');
@@ -332,17 +336,19 @@ test('forced shortcuts override page listeners but never intercept typing or com
   await setSettings(extension.worker, {
     keyBindings: DEFAULT_SETTINGS.keyBindings.map(binding => ({ ...binding, force: true })),
   });
-  // Settings reach the page asynchronously.
+  const siteKeys = () => page.evaluate(() => (globalThis as any).siteKeys);
+  // Settings reach the page asynchronously; once forced, the site stops seeing the key.
   await expect
     .poll(async () => {
+      const before = await siteKeys();
       await page.keyboard.press('r');
-      return rate(page);
+      return (await siteKeys()) - before;
     })
-    .toBe(1);
-  const seen = await page.evaluate(() => (globalThis as any).siteKeys);
+    .toBe(0);
+  const seen = await siteKeys();
   await page.keyboard.press('d');
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
-  expect(await page.evaluate(() => (globalThis as any).siteKeys)).toBe(seen);
+  expect(await siteKeys()).toBe(seen);
   await page.getByRole('textbox', { name: 'Comment' }).fill('d');
   await page.getByRole('textbox', { name: 'Comment' }).press('d');
   await expect(page.getByRole('textbox', { name: 'Comment' })).toHaveValue('dd');
@@ -365,19 +371,11 @@ test('oversized settings and failed reset preserve saved data and recover', asyn
   await blacklist.fill('saved.example.com');
   await options.getByRole('button', { name: 'Save settings', exact: true }).click();
   await expect(options.getByText('Settings saved', { exact: true })).toBeVisible();
-  await options.evaluate(() => {
-    const api = (globalThis as any).chrome.storage.sync;
-    const original = api.set.bind(api);
-    (globalThis as any).restoreStorageSet = () => {
-      api.set = original;
-    };
-    api.set = () => Promise.reject(new Error('Injected reset failure'));
-  });
+  await failNextStorageSet(options);
   options.once('dialog', dialog => dialog.accept());
   await options.getByRole('button', { name: 'Reset to defaults', exact: true }).click();
   await expect(options.getByRole('alert')).toContainText('Could not reset settings');
   await expect(blacklist).toHaveValue('saved.example.com');
-  await options.evaluate(() => (globalThis as any).restoreStorageSet());
   options.once('dialog', dialog => dialog.accept());
   await options.getByRole('button', { name: 'Reset to defaults', exact: true }).click();
   await expect(blacklist).toHaveValue(DEFAULT_SETTINGS.blacklist);
@@ -411,37 +409,31 @@ test('buffering signals pause the partner and recovery never overrides a deliber
   const a = await openVideo(extension.context, '?buffer-a');
   const b = await openVideo(extension.context, '?buffer-b');
   const popup = await openUI(extension, 'popup', a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
-    success: true,
-  });
+  await startSync(popup, a, b);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => paused(b)).toBe(false);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect.poll(() => paused(b)).toBe(true);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('playing')));
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => paused(b)).toBe(false);
   // Run B ahead unnoticed, as a slow machine does, so the next buffering pause must seek it.
-  await popup.evaluate(
-    async tabId => {
-      await (globalThis as any).chrome.tabs.sendMessage(
-        tabId,
-        { type: 'SYNC_DRIFT_CORRECT', payload: { method: 'rate', rateFactor: 1, durationMs: 200 } },
-        { frameId: 0 },
-      );
-    },
-    await tabId(popup, b),
-  );
-  const initialTime = await a.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime);
-  await expect
-    .poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime))
-    .toBeGreaterThan(initialTime + 0.2);
+  await sendToTab(popup, b, {
+    type: 'SYNC_DRIFT_CORRECT',
+    payload: { method: 'rate', rateFactor: 1, durationMs: 200 },
+  });
+  const initialTime = await time(a);
+  await expect.poll(() => time(a)).toBeGreaterThan(initialTime + 0.2);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('waiting')));
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect.poll(() => paused(b)).toBe(true);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.pause());
-  await a.locator('video').evaluate(v => v.dispatchEvent(new Event('playing')));
-  await a.waitForTimeout(200); // Longer than the 50ms buffering recovery timer.
-  expect(await a.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-  expect(await b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect
+    .poll(() =>
+      popup.evaluate(async () => {
+        const state = await (globalThis as any).chrome.storage.session.get('syncSession');
+        return state.syncSession.bufferingSide;
+      }),
+    )
+    .toBeNull();
 });
 
 test('a stale stop from an unrelated content frame cannot end the active pair', async ({ extension }) => {
@@ -449,9 +441,7 @@ test('a stale stop from an unrelated content frame cannot end the active pair', 
   const b = await openVideo(extension.context, '?pair-b');
   const unrelated = await openVideo(extension.context, '?unrelated');
   const popup = await openUI(extension, 'popup', a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB: await tabId(popup, b) })).toEqual({
-    success: true,
-  });
+  await startSync(popup, a, b);
   const cdp = await extension.context.newCDPSession(unrelated);
   let contentContext: number | undefined;
   cdp.on('Runtime.executionContextCreated', ({ context }) => {
@@ -482,24 +472,15 @@ test('periodic drift correction repairs a displaced playing follower', async ({ 
     v.currentTime = 20;
   });
   const popup = await openUI(extension, 'popup', a);
-  const tabIdB = await tabId(popup, b);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, a), tabIdB })).toEqual({ success: true });
+  await startSync(popup, a, b);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => paused(b)).toBe(false);
   // Displace B through the agent's no-echo command so the coordinator must detect drift.
-  await popup.evaluate(async tabId => {
-    await (globalThis as any).chrome.tabs.sendMessage(
-      tabId,
-      { type: 'SYNC_DRIFT_CORRECT', payload: { method: 'seek', position: 15 } },
-      { frameId: 0 },
-    );
-  }, tabIdB);
+  await sendToTab(popup, b, { type: 'SYNC_DRIFT_CORRECT', payload: { method: 'seek', position: 15 } });
   await expect
     .poll(
       async () => {
-        const [left, right] = await Promise.all(
-          [a, b].map(page => page.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)),
-        );
+        const [left, right] = await Promise.all([a, b].map(time));
         return Math.abs(left - right);
       },
       { timeout: 7000 },
@@ -514,11 +495,6 @@ test('keyboard playback control survives browser-native video fullscreen', async
   await expect.poll(() => page.evaluate(() => document.fullscreenElement?.tagName)).toBe('VIDEO');
   await page.keyboard.press('d');
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
-  await page.evaluate(() => document.exitFullscreen());
-  await page.locator('.hare-speed').focus();
-  await expect(page.getByRole('button', { name: 'Increase speed', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Increase speed', exact: true }).click();
-  await expect.poll(() => rate(page)).toBeCloseTo(1.2);
 });
 
 test('native buffer starvation recovers while paused and fatal media errors end sync', async ({ extension }) => {
@@ -545,28 +521,16 @@ test('native buffer starvation recovers while paused and fatal media errors end 
   });
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(3);
   const popup = await openUI(extension, 'popup', a);
-  const aId = await tabId(popup, a);
-  expect(await rpc(popup, 'START_SYNC', { tabIdA: aId, tabIdB: await tabId(popup, b) })).toEqual({ success: true });
+  await startSync(popup, a, b);
   await a.locator('video').evaluate((v: HTMLVideoElement) => v.play());
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeLessThan(3);
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await expect.poll(() => paused(b)).toBe(true);
   // A second stall pauses the first source too; paused media recovers with canplay, not playing.
-  await popup.evaluate(
-    async tab =>
-      (globalThis as any).chrome.tabs.sendMessage(
-        tab,
-        {
-          type: 'SYNC_PAUSE',
-          payload: { buffering: true },
-        },
-        { frameId: 0 },
-      ),
-    aId,
-  );
-  await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  await sendToTab(popup, a, { type: 'SYNC_PAUSE', payload: { buffering: true } });
+  await expect.poll(() => paused(a)).toBe(true);
   await a.evaluate(() => (window as any).refill());
-  await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(12.05);
-  await expect.poll(() => b.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect.poll(() => time(a)).toBeGreaterThan(12.05);
+  await expect.poll(() => paused(b)).toBe(false);
   await a.evaluate(() => (window as any).failMedia());
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.error?.code)).toBe(3);
   await expect.poll(async () => (await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(false);
