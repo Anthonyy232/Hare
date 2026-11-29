@@ -1,11 +1,9 @@
 import { type Browser, browser } from 'wxt/browser';
-import { isHarePage } from '../hostname';
-import { getTabMedia } from '../media/tab-media';
 import type { Reply } from '../messages';
 import { getFrameIds, sendToTab, withTimeout } from '../messaging';
 import type { PlayerMessage } from './commands';
 import type { MpvClient } from './mpv';
-import { MPV_TAB_ID, type SyncCandidate } from './types';
+import { MPV_TAB_ID } from './types';
 
 /** How sync reaches a player, whether it plays in a tab or in mpv. */
 export interface SyncTransport {
@@ -14,7 +12,7 @@ export interface SyncTransport {
   title(tabId: number): Promise<string>;
 }
 
-const tabTitle = (tab: Browser.tabs.Tab) => tab.title || 'Untitled';
+export const tabTitle = (tab: Browser.tabs.Tab) => tab.title || 'Untitled';
 
 export function createTransport(mpv: MpvClient): SyncTransport {
   return {
@@ -23,21 +21,4 @@ export function createTransport(mpv: MpvClient): SyncTransport {
     frames: tabId => (tabId === MPV_TAB_ID ? Promise.resolve([0]) : getFrameIds(tabId)),
     title: async tabId => (tabId === MPV_TAB_ID ? mpv.title : tabTitle(await browser.tabs.get(tabId))),
   };
-}
-
-export async function syncCandidates(mpv: MpvClient): Promise<SyncCandidate[]> {
-  const tabs = (await browser.tabs.query({})).map(async (tab): Promise<SyncCandidate | null> => {
-    if (tab.id == null || !tab.url || !isHarePage(tab.url)) return null;
-    const videoCount = (await getTabMedia(tab.id)).reduce((count, frame) => count + frame.speeds.length, 0);
-    return videoCount
-      ? {
-          tabId: tab.id,
-          title: tabTitle(tab),
-          domain: new URL(tab.url).hostname,
-          favIconUrl: tab.favIconUrl,
-          videoCount,
-        }
-      : null;
-  });
-  return (await Promise.all([...tabs, mpv.candidate()])).filter(candidate => candidate !== null);
 }
