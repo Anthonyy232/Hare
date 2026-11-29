@@ -1,3 +1,4 @@
+import { safeMedia } from '../media/safe-media';
 import { isManifestUrl } from './manifest-url';
 
 export interface StreamInfo {
@@ -16,7 +17,7 @@ export function describeStream(media: HTMLMediaElement): StreamInfo | null {
     src: /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null,
     page: location.href,
     encrypted: media.mediaKeys !== null,
-    time: Number.isFinite(media.duration) ? media.currentTime : 0,
+    time: Number.isFinite(media.duration) ? safeMedia.getCurrentTime(media) : 0,
     // Covers players that started before Hare's background could see their requests.
     manifests: performance
       .getEntriesByType('resource')
