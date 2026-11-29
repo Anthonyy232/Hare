@@ -1,4 +1,4 @@
-import { isKeyAction } from '../settings/key-actions';
+import { isKeyAction } from '../keybinds/key-actions';
 import type { HitmapButton, PointerTarget } from './controller-contracts';
 import { postFrameAction } from './frame-actions';
 

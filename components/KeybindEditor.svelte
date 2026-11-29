@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { ACTIONS, clampBindingValue, isShortcutKey, type KeyBinding } from '../lib/settings/key-actions';
+  import { ACTIONS, clampBindingValue, isShortcutKey, type KeyBinding } from '../lib/keybinds/key-actions';
 
   interface Props {
     bindings: KeyBinding[];
@@ -19,9 +19,20 @@
     return key;
   }
 
-  function startListening(index: number) {
-    errorMessage = null;
+  function clearError() {
     if (errorTimeout) clearTimeout(errorTimeout);
+    errorTimeout = null;
+    errorMessage = null;
+  }
+
+  function showError(message: string) {
+    clearError();
+    errorMessage = message;
+    errorTimeout = setTimeout(clearError, 3000);
+  }
+
+  function startListening(index: number) {
+    clearError();
     editingIndex = index;
   }
 
@@ -40,11 +51,11 @@
     event.preventDefault();
     event.stopPropagation();
 
-    if (!isShortcutKey(event) || /^(Control|Alt|Meta|Shift)/.test(event.code)) {
-      errorMessage = 'Choose a single key without Ctrl, Alt, Shift, or Command.';
+    if (!isShortcutKey(event)) {
+      showError("That key can't be a shortcut. Choose a single key without Ctrl, Alt, Shift, or Command.");
       return;
     }
-    errorMessage = null;
+    clearError();
 
     if (event.code === 'Escape') {
       editingIndex = null;
@@ -57,17 +68,10 @@
       return;
     }
 
-    const isDuplicate = bindings.some(
-      (b, i) => i !== editingIndex && b.key === event.code && b.key !== '',
-    );
+    const isDuplicate = bindings.some((b, i) => i !== editingIndex && b.key === event.code);
 
     if (isDuplicate) {
-      errorMessage = 'This key is already assigned to another action.';
-      if (errorTimeout) clearTimeout(errorTimeout);
-      errorTimeout = setTimeout(() => {
-        errorMessage = null;
-        errorTimeout = null;
-      }, 3000);
+      showError('This key is already assigned to another action.');
       editingIndex = null;
       return;
     }
@@ -76,12 +80,11 @@
     editingIndex = null;
   }
 
-  function handleBlur(index: number, event: Event) {
-    const target = event.target as HTMLInputElement;
+  function handleBlur(index: number, input: HTMLInputElement) {
     const { action, value } = bindings[index];
-    const next = Number.isFinite(target.valueAsNumber) ? clampBindingValue(action, target.valueAsNumber) : value;
+    const next = Number.isFinite(input.valueAsNumber) ? clampBindingValue(action, input.valueAsNumber) : value;
     if (next !== value) patch(index, { value: next });
-    target.value = String(next);
+    input.value = String(next);
     onDraftChange(false);
   }
 
@@ -141,7 +144,7 @@
                   if (event.key === 'Escape') event.currentTarget.value = binding.value.toString();
                   event.currentTarget.blur();
                 }}
-                oninput={() => onDraftChange(true)} onblur={(e) => handleBlur(index, e)} />
+                oninput={() => onDraftChange(true)} onblur={(event) => handleBlur(index, event.currentTarget)} />
               <span class="unit" aria-hidden="true">{action.value.unit}</span>
             </div>
           {/if}

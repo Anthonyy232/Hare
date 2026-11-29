@@ -1,7 +1,7 @@
 import controllerCSS from '../../assets/controller.css?raw';
+import type { KeyAction } from '../keybinds/key-actions';
 import { logger } from '../logger';
 import { clamp } from '../math';
-import type { KeyAction } from '../settings/key-actions';
 import type { Settings } from '../settings/schema';
 import { clampRate, clampSpeed, formatSpeed, SPEED, sameSpeed } from '../speed';
 import type { HitmapButton, PointerTarget } from './controller-contracts';

@@ -228,10 +228,19 @@ test('shortcut capture rejects duplicates and modifiers, clears keys, and suppor
   await expect(options.getByRole('alert')).toContainText('already assigned');
   await expect(key).toHaveText('D');
   await key.click();
+  // Fn and some media keys arrive without a code.
+  await key.evaluate(button =>
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', bubbles: true, cancelable: true })),
+  );
+  await expect(options.getByRole('alert')).toContainText("can't be a shortcut");
+  await expect(key).toHaveText('Press a key…');
   await key.press('Shift+k');
   await expect(options.getByRole('alert')).toContainText('single key');
   await key.press('Escape');
   await expect(key).toHaveText('D');
+  await key.click();
+  await key.press('Backspace');
+  await expect(key).toHaveText('Unbound');
   await key.click();
   await key.press('k');
   await options.getByRole('spinbutton', { name: 'Time step for Advance' }).fill('3.25');
