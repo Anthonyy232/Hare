@@ -76,6 +76,27 @@ describe('media lifecycle', () => {
     expect(registry.connectedControllers().map(c => c.media)).toEqual([added]);
   });
 
+  it('controls a player only while it is not playing a MediaStream', () => {
+    const video = document.querySelector('video')!;
+    const controlled = () => registry.connectedControllers().map(controller => controller.media);
+    Object.defineProperty(video, 'srcObject', { value: new MediaStream(), writable: true });
+    registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
+    expect(controlled()).toEqual([]);
+
+    video.srcObject = null;
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(controlled()).toEqual([video]);
+
+    video.srcObject = new MediaStream();
+    video.dispatchEvent(new Event('loadstart'));
+    expect(controlled()).toEqual([]);
+    expect(document.querySelector('hare-controller')).toBeNull();
+
+    video.srcObject = null;
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(controlled()).toEqual([video]);
+  });
+
   it('releases ignored players when their detached subtree is cleaned up', async () => {
     const video = document.querySelector('video')!;
     video.dataset.eligible = 'false';

@@ -10,9 +10,7 @@ export interface StreamInfo {
 }
 
 /** What a desktop player needs to open `media`, read in the page that plays it. */
-export function describeStream(media: HTMLMediaElement): StreamInfo | null {
-  // Calls and screen shares have no link to hand over.
-  if (media.srcObject instanceof MediaStream) return null;
+export function describeStream(media: HTMLMediaElement): StreamInfo {
   return {
     src: /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null,
     page: location.href,
