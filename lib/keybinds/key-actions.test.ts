@@ -11,8 +11,12 @@ describe('isShortcutKey', () => {
     ['Alt alone', { code: 'AltRight', key: 'Alt', altKey: true }],
     ['Meta alone', { code: 'MetaLeft', key: 'Meta', metaKey: true }],
     ['Shift alone', { code: 'ShiftRight', key: 'Shift', shiftKey: true }],
+    // Linux sends AltGr without a modifier flag.
+    ['AltGr', { code: 'AltRight', key: 'AltGraph' }],
     ['a modifier combination', { code: 'KeyD', key: 'D', shiftKey: true }],
     ['a composing key', { code: 'KeyD', key: 'd', isComposing: true }],
+    ['a key an input method reports as 229', { code: 'KeyD', key: 'Process', keyCode: 229 }],
+    ['a key without a code', { code: '', key: 'Unidentified' }],
   ])('rejects %s', (_, init) => {
     expect(isShortcutKey(keydown(init))).toBe(false);
   });

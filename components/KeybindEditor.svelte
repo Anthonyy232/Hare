@@ -19,9 +19,20 @@
     return key;
   }
 
-  function startListening(index: number) {
-    errorMessage = null;
+  function clearError() {
     if (errorTimeout) clearTimeout(errorTimeout);
+    errorTimeout = null;
+    errorMessage = null;
+  }
+
+  function showError(message: string) {
+    clearError();
+    errorMessage = message;
+    errorTimeout = setTimeout(clearError, 3000);
+  }
+
+  function startListening(index: number) {
+    clearError();
     editingIndex = index;
   }
 
@@ -40,11 +51,11 @@
     event.preventDefault();
     event.stopPropagation();
 
-    if (!isShortcutKey(event) || /^(Control|Alt|Meta|Shift)/.test(event.code)) {
-      errorMessage = 'Choose a single key without Ctrl, Alt, Shift, or Command.';
+    if (!isShortcutKey(event)) {
+      showError("That key can't be a shortcut. Choose a single key without Ctrl, Alt, Shift, or Command.");
       return;
     }
-    errorMessage = null;
+    clearError();
 
     if (event.code === 'Escape') {
       editingIndex = null;
@@ -57,17 +68,10 @@
       return;
     }
 
-    const isDuplicate = bindings.some(
-      (b, i) => i !== editingIndex && b.key === event.code && b.key !== '',
-    );
+    const isDuplicate = bindings.some((b, i) => i !== editingIndex && b.key === event.code);
 
     if (isDuplicate) {
-      errorMessage = 'This key is already assigned to another action.';
-      if (errorTimeout) clearTimeout(errorTimeout);
-      errorTimeout = setTimeout(() => {
-        errorMessage = null;
-        errorTimeout = null;
-      }, 3000);
+      showError('This key is already assigned to another action.');
       editingIndex = null;
       return;
     }
