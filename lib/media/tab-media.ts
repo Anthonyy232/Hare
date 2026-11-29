@@ -10,7 +10,7 @@ export interface MediaSummary {
 export async function getTabMedia(tabId: number): Promise<Array<{ frameId: number; speeds: number[] }>> {
   return (await askEveryFrame(tabId, { type: 'GET_STATUS' })).map(({ frameId, reply }) => ({
     frameId,
-    speeds: 'speeds' in reply ? reply.speeds : [],
+    speeds: 'error' in reply ? [] : reply.speeds,
   }));
 }
 

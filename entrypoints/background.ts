@@ -1,3 +1,4 @@
+import { browser } from 'wxt/browser';
 import { findManifest, watchManifests } from '../lib/export/manifest-store';
 import { logger } from '../lib/logger';
 import type { HareMessage, Reply } from '../lib/messages';
@@ -22,7 +23,7 @@ export default defineBackground(() => {
       }
     };
     void handle().then(sendResponse, error => {
-      logger.error('Message error:', error, message);
+      logger.warn('Message error:', error, message);
       sendResponse(failureReply(error));
     });
     return true;

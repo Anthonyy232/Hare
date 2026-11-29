@@ -212,6 +212,15 @@ describe('SyncAgent', () => {
       expect(sendEvent.mock.calls.map(([event]) => event.action)).toEqual(['buffering_start', 'buffering_end']);
     });
 
+    it('judges a peer-requested seek by the real position, not a site override', () => {
+      Object.defineProperty(video, 'seeking', { value: true, configurable: true });
+      Object.defineProperty(video, 'buffered', { value: { length: 1, start: () => 0, end: () => 20 } });
+      // The element reports 10, inside the buffered range; the real position is 50.
+      vi.spyOn(safeMedia, 'getCurrentTime').mockReturnValueOnce(50);
+      agent.pause(undefined, true);
+      expect(sendEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'buffering_start' }));
+    });
+
     it('ignores waiting after a remote pause', () => {
       void agent.play();
       agent.pause(undefined, false);

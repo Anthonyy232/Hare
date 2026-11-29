@@ -1,19 +1,19 @@
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from '#imports';
-import { describeStream } from '../export/stream';
-import { listenForShortcuts } from '../keybinds/shortcuts';
-import { logger } from '../logger';
-import type { HareMessage, Reply } from '../messages';
-import { failureReply, sendToBackground, withTimeout } from '../messaging';
-import { DEFAULT_SETTINGS, type Settings } from '../settings/schema';
-import { isBlacklisted, loadSettings, watchSettings } from '../settings/settings';
-import { SyncEndpoint } from '../sync/endpoint';
-import type { VideoController } from './controller';
-import { bridgeCrossFramePointers } from './cross-frame-pointer';
-import { primaryMedia } from './detector';
-import { listenForParentActions } from './frame-actions';
-import { MediaRegistry } from './registry';
-import { getSiteHandler } from './site-handlers';
+import { describeStream } from './export/stream';
+import { listenForShortcuts } from './keybinds/shortcuts';
+import { logger } from './logger';
+import type { VideoController } from './media/controller';
+import { bridgeCrossFramePointers } from './media/cross-frame-pointer';
+import { primaryMedia } from './media/detector';
+import { listenForParentActions } from './media/frame-actions';
+import { MediaRegistry } from './media/registry';
+import { getSiteHandler } from './media/site-handlers';
+import type { HareMessage, Reply } from './messages';
+import { failureReply, sendToBackground, withTimeout } from './messaging';
+import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
+import { isBlacklisted, loadSettings, watchSettings } from './settings/settings';
+import { SyncEndpoint } from './sync/endpoint';
 
 /** Runs Hare in this frame while settings allow it, until the page unloads or the context is invalidated. */
 export async function startPageSession(ctx: ContentScriptContext): Promise<void> {
@@ -100,7 +100,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   };
   const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
     void handleMessage(message).then(sendResponse, error => {
-      logger.error('Message error:', error, message);
+      logger.warn('Message error:', error, message);
       sendResponse(failureReply(error));
     });
     return true;
@@ -135,7 +135,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   const [, hostname] = await Promise.all([
     readSettings(),
     withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-      reply => ('hostname' in reply && reply.hostname) || location.hostname,
+      reply => (!('error' in reply) && reply.hostname) || location.hostname,
       () => location.hostname,
     ),
   ]);

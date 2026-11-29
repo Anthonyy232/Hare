@@ -23,6 +23,10 @@ describe('describeStream', () => {
     expect(describeStream(media({ duration: Infinity, currentTime: 40 }))?.time).toBe(0);
   });
 
+  it('reads the position past a site override of currentTime', () => {
+    expect(describeStream(media({ duration: 60, currentTime: 40 }))?.time).toBe(0);
+  });
+
   it('hands over only http and file sources', () => {
     expect(describeStream(media({ currentSrc: 'blob:https://site.test/1' }))?.src).toBeNull();
     expect(describeStream(media({ currentSrc: 'file:///v.mp4' }))?.src).toBe('file:///v.mp4');

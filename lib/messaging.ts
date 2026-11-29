@@ -36,6 +36,7 @@ export async function getFrameIds(tabId: number): Promise<number[]> {
     const frames = await withTimeout(browser.webNavigation.getAllFrames({ tabId }));
     return frames?.length ? frames.map(frame => frame.frameId) : [0];
   } catch {
+    // The top frame can be asked without the frame list.
     return [0];
   }
 }

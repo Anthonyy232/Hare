@@ -1,10 +1,5 @@
-/**
- * HLS and DASH manifests. Players built on MediaSource only expose blob URLs,
- * so the manifests they request are the links a desktop player can open.
- */
-export const isManifestUrl = (url: string) => /\.(m3u8|mpd)([?#]|$)/.test(url);
-/** Coarse webRequest filter; `isManifestUrl` decides. */
-export const MANIFEST_URL_PATTERNS = ['*://*/*.m3u8*', '*://*/*.mpd*'];
+import { safeMedia } from '../media/safe-media';
+import { isManifestUrl } from './manifest-url';
 
 export interface StreamInfo {
   src: string | null;
@@ -22,7 +17,7 @@ export function describeStream(media: HTMLMediaElement): StreamInfo | null {
     src: /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null,
     page: location.href,
     encrypted: media.mediaKeys !== null,
-    time: Number.isFinite(media.duration) ? media.currentTime : 0,
+    time: Number.isFinite(media.duration) ? safeMedia.getCurrentTime(media) : 0,
     // Covers players that started before Hare's background could see their requests.
     manifests: performance
       .getEntriesByType('resource')

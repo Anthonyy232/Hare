@@ -30,6 +30,7 @@
   $effect(() => {
     if (!showSetup || mpvFound) return;
     const timer = setInterval(async () => {
+      // Retried on the next tick.
       const found = await sendToBackground({ type: 'GET_MPV_CANDIDATE' }).catch(() => null);
       if (!found || 'error' in found || loading || mpvFound) return;
       candidates = [...candidates, found];
@@ -38,8 +39,13 @@
   });
 
   async function copyScriptsFolder() {
-    await navigator.clipboard.writeText(scriptsFolder);
-    copied = true;
+    error = null;
+    try {
+      await navigator.clipboard.writeText(scriptsFolder);
+      copied = true;
+    } catch {
+      error = 'Could not copy the folder path. Select it and copy it instead.';
+    }
   }
 
   let statusRequest: Promise<void> | null = null;
@@ -115,15 +121,14 @@
     } finally { loading = false; }
   }
 
-  async function changeNudgeStep(event: Event) {
-    const select = event.currentTarget as HTMLSelectElement;
+  async function changeNudgeStep(select: HTMLSelectElement) {
     await changeSync({ type: 'SET_NUDGE_STEP', payload: Number(select.value) });
     if (active) select.value = String(active.nudgeStep);
   }
 
   function openSetup() {
     showSetup = true;
-    loadCandidates();
+    void loadCandidates();
   }
 
   function cancelSetup() {
@@ -133,7 +138,7 @@
   }
 
   onMount(() => {
-    loadSyncStatus();
+    void loadSyncStatus();
     const timer = setInterval(() => { if (!loading) void loadSyncStatus(); }, 1500);
     return () => clearInterval(timer);
   });
@@ -178,7 +183,7 @@
           <select
             class="step-select"
             value={active.nudgeStep}
-            onchange={changeNudgeStep}
+            onchange={(event) => changeNudgeStep(event.currentTarget)}
             disabled={loading}
             aria-label="Nudge step"
           >

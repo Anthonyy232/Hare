@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { browser } from 'wxt/browser';
   import logo from '../../assets/logo.svg';
   import SpeedControl from '../../components/SpeedControl.svelte';
   import SyncMode from '../../components/SyncMode.svelte';
@@ -22,10 +23,10 @@
   let tabUrl = '';
   let siteLabel = $state('Current tab');
   let siteAction: SiteAction | null = $state(null);
-  let toastTimeout: ReturnType<typeof setTimeout> | null = null;
+  let toastTimeout: ReturnType<typeof setTimeout> | undefined;
 
   function showToast(message: string, error = true) {
-    if (toastTimeout) clearTimeout(toastTimeout);
+    clearTimeout(toastTimeout);
     toast = { message, error };
     toastTimeout = setTimeout(() => { toast = null; }, TOAST_MS);
   }
