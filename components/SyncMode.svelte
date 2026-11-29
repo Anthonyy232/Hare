@@ -39,8 +39,13 @@
   });
 
   async function copyScriptsFolder() {
-    await navigator.clipboard.writeText(scriptsFolder);
-    copied = true;
+    error = null;
+    try {
+      await navigator.clipboard.writeText(scriptsFolder);
+      copied = true;
+    } catch {
+      error = 'Could not copy the folder path. Select it and copy it instead.';
+    }
   }
 
   let statusRequest: Promise<void> | null = null;
