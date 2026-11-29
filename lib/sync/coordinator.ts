@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import type { HareMessage, Reply } from '../messages';
+import type { Replies, Reply } from '../messages';
+import type { PlayerMessage } from './commands';
 import type { SyncTransport } from './transport';
 import {
   IN_SYNC_SECONDS,
@@ -40,7 +41,7 @@ function extrapolate(position: SyncPositionResponse, now: number): number {
     : positionAt(position.currentTime, position.playbackRate, position.timestamp, now);
 }
 
-function isValidReply(message: HareMessage, result: unknown): boolean {
+function isValidReply<M extends PlayerMessage>(message: M, result: Reply<M>): result is Replies[M['type']] {
   if (result == null || typeof result !== 'object') return false;
   const reply = result as Record<string, unknown>;
   if (message.type !== 'SYNC_GET_POSITION') return reply.success === true;
@@ -436,7 +437,7 @@ export class SyncCoordinator {
   }
 
   /** Sends to a side of the current session. Replies that arrive after the session changed are dropped. */
-  private async sendTo<M extends HareMessage>(side: Side, message: M): Promise<Reply<M> | null> {
+  private async sendTo<M extends PlayerMessage>(side: Side, message: M): Promise<Replies[M['type']] | null> {
     const session = this.session;
     if (!session) return null;
     const { tabId, frameId } = side === 'A' ? session.videoA : session.videoB;

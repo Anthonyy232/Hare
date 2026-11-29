@@ -1,6 +1,6 @@
 import { findManifest, watchManifests } from '../lib/export/manifest-store';
 import { logger } from '../lib/logger';
-import type { HareMessage, Replies } from '../lib/messages';
+import type { HareMessage, Reply } from '../lib/messages';
 import { failureReply } from '../lib/messaging';
 import { loadSettings, saveSettings } from '../lib/settings/settings';
 import { startSyncService } from '../lib/sync/service';
@@ -10,7 +10,7 @@ export default defineBackground(() => {
   watchManifests();
 
   browser.runtime.onMessage.addListener((message: HareMessage, sender, sendResponse) => {
-    const handle = async (): Promise<Replies[keyof Replies]> => {
+    const handle = async (): Promise<Reply<HareMessage>> => {
       switch (message.type) {
         case 'GET_PAGE_CONTEXT':
           return { hostname: sender.tab?.url ? new URL(sender.tab.url).hostname : '' };
@@ -23,7 +23,7 @@ export default defineBackground(() => {
       }
     };
     void handle().then(sendResponse, error => {
-      logger.warn('Extension request failed:', error);
+      logger.error('Message error:', error, message);
       sendResponse(failureReply(error));
     });
     return true;

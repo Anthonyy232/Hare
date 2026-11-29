@@ -1,9 +1,9 @@
 import { browser } from 'wxt/browser';
-import type { HareMessage, Reply } from './messages';
+import type { FailureReply, HareMessage, Reply } from './messages';
 
 /** The reply to a request whose handler threw. */
-export function failureReply(error: unknown) {
-  return { success: false, error: error instanceof Error ? error.message : String(error) } as const;
+export function failureReply(error: unknown): FailureReply {
+  return { success: false, error: error instanceof Error ? error.message : String(error) };
 }
 
 export async function withTimeout<T>(request: Promise<T>, timeoutMs = 2500): Promise<T> {
@@ -68,6 +68,6 @@ export async function setTabSpeed(tabId: number, speed: number): Promise<boolean
 export async function getTabMedia(tabId: number): Promise<Array<{ frameId: number; speeds: number[] }>> {
   return (await askEveryFrame(tabId, { type: 'GET_STATUS' })).map(({ frameId, reply }) => ({
     frameId,
-    speeds: reply.speeds ?? [],
+    speeds: 'speeds' in reply ? reply.speeds : [],
   }));
 }

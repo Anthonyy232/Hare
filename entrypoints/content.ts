@@ -8,7 +8,7 @@ import { listenForParentActions } from '../lib/media/frame-actions';
 import { listenForShortcuts } from '../lib/media/keybinds';
 import { MediaRegistry } from '../lib/media/registry';
 import { getSiteHandler } from '../lib/media/site-handlers';
-import type { HareMessage, Replies } from '../lib/messages';
+import type { HareMessage, Reply } from '../lib/messages';
 import { failureReply, sendToBackground, withTimeout } from '../lib/messaging';
 import { DEFAULT_SETTINGS, type Settings } from '../lib/settings/schema';
 import { isBlacklisted, loadSettings, watchSettings } from '../lib/settings/settings';
@@ -29,9 +29,9 @@ export default defineContentScript({
       });
 
     let settings = await readSettings();
-    // Embedded frames also honor the top page's exclusion.
+    // Embedded frames also honor the top page's exclusion. A tab without a URL has no hostname.
     const pageHostname = await withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-      reply => reply.hostname ?? location.hostname,
+      reply => ('hostname' in reply && reply.hostname) || location.hostname,
       () => location.hostname,
     );
 
@@ -78,7 +78,7 @@ export default defineContentScript({
       reconcile();
     });
 
-    const handleMessage = async (message: HareMessage): Promise<Replies[keyof Replies]> => {
+    const handleMessage = async (message: HareMessage): Promise<Reply<HareMessage>> => {
       switch (message.type) {
         case 'GET_STATUS':
           running?.registry.rescan();
@@ -103,7 +103,7 @@ export default defineContentScript({
     };
 
     const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
-      handleMessage(message).then(sendResponse, error => {
+      void handleMessage(message).then(sendResponse, error => {
         logger.error('Message error:', error, message);
         sendResponse(failureReply(error));
       });

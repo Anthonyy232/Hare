@@ -1,7 +1,7 @@
 import { type Browser, browser } from 'wxt/browser';
 import type { VideoController } from '../media/controller';
 import { primaryMedia } from '../media/detector';
-import type { HareMessage, Replies } from '../messages';
+import type { FailureReply, HareMessage, Replies, Reply } from '../messages';
 import { sendToBackground } from '../messaging';
 import { SyncAgent } from './agent';
 import { isSyncCommand, runSyncCommand } from './commands';
@@ -22,7 +22,7 @@ export class SyncEndpoint {
   }
 
   /** Replies to sync's messages; null for messages that aren't sync's. */
-  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Replies[keyof Replies]> | null {
+  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | null {
     switch (message.type) {
       case 'SYNC_ACTIVATE':
         return Promise.resolve(this.activate(findControllers()));
@@ -45,7 +45,7 @@ export class SyncEndpoint {
     if (notifyCoordinator) sendToBackground({ type: 'STOP_SYNC' }).catch(() => {});
   }
 
-  private activate(controllers: VideoController[]): Replies['SYNC_ACTIVATE'] {
+  private activate(controllers: VideoController[]): Replies['SYNC_ACTIVATE'] | FailureReply {
     this.deactivate(false);
     const controller = primaryMedia(
       controllers.filter(({ media }) => media.isConnected && media.readyState >= HTMLMediaElement.HAVE_METADATA),

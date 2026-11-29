@@ -30,7 +30,7 @@
     if (!showSetup || mpvFound) return;
     const timer = setInterval(async () => {
       const found = await sendToBackground({ type: 'GET_MPV_CANDIDATE' }).catch(() => null);
-      if (!found || loading || mpvFound) return;
+      if (!found || 'error' in found || loading || mpvFound) return;
       candidates = [...candidates, found];
     }, 2000);
     return () => clearInterval(timer);
@@ -50,7 +50,8 @@
 
   async function refreshSyncStatus() {
     try {
-      syncStatus = await sendToBackground({ type: 'GET_SYNC_STATUS' });
+      const reply = await sendToBackground({ type: 'GET_SYNC_STATUS' });
+      if (!('error' in reply)) syncStatus = reply;
     } catch {
       // A failed poll does not mean the session ended; keep Stop available.
     }
@@ -60,7 +61,9 @@
     loading = true;
     error = null;
     try {
-      candidates = await sendToBackground({ type: 'GET_SYNC_CANDIDATES' });
+      const reply = await sendToBackground({ type: 'GET_SYNC_CANDIDATES' });
+      if ('error' in reply) throw new Error(reply.error);
+      candidates = reply;
       selectedTabs = selectedTabs.filter(id => candidates.some(candidate => candidate.tabId === id));
     } catch {
       error = 'Could not find tabs with media. Try again.';

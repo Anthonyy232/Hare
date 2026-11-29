@@ -73,6 +73,24 @@ describe('export to desktop player', () => {
     expect(browser.downloads.download).not.toHaveBeenCalled();
   });
 
+  it('treats a frame that answers with a failure as having no video', async () => {
+    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ success: false, error: 'boom' } as never);
+    await expect(exportToPlayer(1)).rejects.toThrow('no video');
+    expect(browser.downloads.download).not.toHaveBeenCalled();
+  });
+
+  it('uses the frame with media when another frame answers with a failure', async () => {
+    vi.mocked(browser.webNavigation.getAllFrames).mockResolvedValue([{ frameId: 0 }, { frameId: 3 }] as never);
+    vi.mocked(browser.tabs.sendMessage).mockImplementation(((
+      _tab: number,
+      _message: unknown,
+      options?: { frameId: number },
+    ) => Promise.resolve(options?.frameId === 3 ? media : { success: false, error: 'boom' })) as never);
+    await exportToPlayer(1);
+    const blob = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    expect((await blob.text()).trimEnd().split('\n').at(-1)).toBe(media.src);
+  });
+
   it('preserves the saved-file fallback when the browser cannot open the playlist', async () => {
     vi.mocked(browser.downloads.open).mockRejectedValue(new Error('requires user gesture'));
     expect(await exportToPlayer(1)).toBe('saved');
