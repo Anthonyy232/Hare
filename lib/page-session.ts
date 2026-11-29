@@ -100,7 +100,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   };
   const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
     void handleMessage(message).then(sendResponse, error => {
-      logger.error('Message error:', error, message);
+      logger.warn('Message error:', error, message);
       sendResponse(failureReply(error));
     });
     return true;

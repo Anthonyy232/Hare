@@ -22,7 +22,7 @@ export default defineBackground(() => {
       }
     };
     void handle().then(sendResponse, error => {
-      logger.error('Message error:', error, message);
+      logger.warn('Message error:', error, message);
       sendResponse(failureReply(error));
     });
     return true;

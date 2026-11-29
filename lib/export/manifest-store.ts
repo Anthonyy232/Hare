@@ -15,7 +15,7 @@ async function manifests(tabId: number): Promise<string[]> {
 }
 
 function write(operation: () => Promise<void>): void {
-  writes = writes.then(operation).catch(error => logger.warn('Could not update recorded stream manifests:', error));
+  writes = writes.then(operation).catch(error => logger.error('Could not update recorded stream manifests:', error));
 }
 
 /** Records the manifests each tab requests, for as long as the tab shows the same page. Call it while the background worker starts. */
