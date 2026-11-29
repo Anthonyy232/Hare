@@ -82,18 +82,16 @@
   }
 
   onMount(() => {
-    (async () => {
-      await load();
-      watchSettings((newSettings) => {
-        if (saving) return;
-        if (hasUnsavedChanges) {
-          conflictWarning = true;
-        } else {
-          settings = newSettings;
-          savedSnapshot = JSON.stringify(newSettings);
-        }
-      });
-    })();
+    void load();
+    return watchSettings((newSettings) => {
+      if (saving) return;
+      if (hasUnsavedChanges) {
+        conflictWarning = true;
+      } else {
+        settings = newSettings;
+        savedSnapshot = JSON.stringify(newSettings);
+      }
+    });
   });
 </script>
 
