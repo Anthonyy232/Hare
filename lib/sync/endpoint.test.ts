@@ -82,6 +82,11 @@ describe('SyncEndpoint', () => {
     });
   });
 
+  it("tells a null position apart from a message that isn't sync's", async () => {
+    expect(endpoint.handle({ type: 'GET_STATUS' }, () => [])).toBeUndefined();
+    expect(await endpoint.handle({ type: 'SYNC_GET_POSITION' }, () => [])).toBeNull();
+  });
+
   it('pings the background and rotates its port while active', async () => {
     const controller = createController(HTMLMediaElement.HAVE_FUTURE_DATA);
     await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller]);
