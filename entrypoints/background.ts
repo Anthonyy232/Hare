@@ -2,7 +2,6 @@ import { findManifest, watchManifests } from '../lib/export/manifest-store';
 import { logger } from '../lib/logger';
 import type { HareMessage, Reply } from '../lib/messages';
 import { failureReply } from '../lib/messaging';
-import { loadSettings, saveSettings } from '../lib/settings/settings';
 import { startSyncService } from '../lib/sync/service';
 
 export default defineBackground(() => {
@@ -27,13 +26,5 @@ export default defineBackground(() => {
       sendResponse(failureReply(error));
     });
     return true;
-  });
-
-  browser.runtime.onInstalled.addListener(details => {
-    if (details.reason !== 'install') return;
-    // Preserve settings already synced from another installation.
-    loadSettings()
-      .then(saveSettings)
-      .catch(error => logger.error('Could not initialize settings; existing storage was preserved:', error));
   });
 });

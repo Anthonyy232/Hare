@@ -55,7 +55,8 @@ describe('stored key bindings', () => {
 describe('settings boundary', () => {
   beforeEach(() => fakeBrowser.reset());
 
-  it('persists normalized settings and stops notifying after unwatch', async () => {
+  it('reads defaults from empty storage, then persists normalized settings until unwatch', async () => {
+    expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
     const changed = vi.fn();
     const unwatch = watchSettings(changed);
     try {

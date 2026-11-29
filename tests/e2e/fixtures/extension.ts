@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { type BrowserContext, test as base, chromium, expect, type Page, type Worker } from '@playwright/test';
-import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY, type Settings } from '../../../lib/settings/schema';
+import { SETTINGS_STORAGE_KEY, type Settings } from '../../../lib/settings/schema';
 
 export { expect };
 export const fixture = 'http://127.0.0.1:41739/video.html';
@@ -22,12 +22,8 @@ export const test = base.extend<{ extension: { context: BrowserContext; worker: 
     try {
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
       const id = new URL(worker.url()).hostname;
-      await worker.evaluate(
-        async ({ key, settings }) => {
-          await (globalThis as any).chrome.storage.sync.set({ [key]: settings });
-        },
-        { key: SETTINGS_STORAGE_KEY, settings: DEFAULT_SETTINGS },
-      );
+      // The worker is reported before its script has run; requests before then miss its listeners.
+      await worker.evaluate(() => {});
       await use({ context, worker, id });
     } finally {
       await context.close();
