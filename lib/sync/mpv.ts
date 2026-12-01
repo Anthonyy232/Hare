@@ -117,7 +117,6 @@ export class MpvClient implements SyncPlayer {
   }
 
   private async state(path = '/state'): Promise<SyncPositionResponse> {
-    const sent = Date.now();
     const state = await this.request<MpvState>(path);
     this.checkFile(state.file);
     this.fileTitle = state.title;
@@ -127,8 +126,8 @@ export class MpvClient implements SyncPlayer {
       paused: state.paused,
       buffering: state.buffering,
       playbackRate: state.speed,
-      // Assume mpv read its position halfway through the round trip.
-      timestamp: (sent + Date.now()) / 2,
+      // The script can be slow to notice a request, but reads the position just before replying.
+      timestamp: Date.now(),
     };
   }
 

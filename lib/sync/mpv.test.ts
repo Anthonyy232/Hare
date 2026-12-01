@@ -53,6 +53,15 @@ describe('mpv client', () => {
     expect(onEvent).toHaveBeenCalledOnce();
   });
 
+  it('dates the position by the reply, however long mpv took to notice the request', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 1000 });
+    fetchMock.mockImplementationOnce(async () => {
+      vi.setSystemTime(1250);
+      return Response.json(state);
+    });
+    expect(await mpv.handle({ type: 'SYNC_ACTIVATE' })).toMatchObject({ currentTime: 10, timestamp: 1250 });
+  });
+
   it('ends the sync when mpv opens another file', async () => {
     await mpv.handle({ type: 'SYNC_ACTIVATE' });
     state.file = 'f2';
