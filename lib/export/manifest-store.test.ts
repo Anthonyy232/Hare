@@ -20,6 +20,19 @@ describe('recorded stream manifests', () => {
     expect(await findManifest(1, [])).toBe('https://media.test/master.m3u8');
   });
 
+  it.each(['recorded', 'page'])('keeps the master playlist through low-latency reloads (%s)', async source => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => new Response(url.includes('master') ? '#EXT-X-STREAM-INF:' : '#EXTM3U')),
+    );
+    const urls = [
+      'https://media.test/master.m3u8',
+      ...Array.from({ length: 25 }, (_, i) => `https://media.test/live.m3u8?_HLS_msn=${i}&_HLS_part=0`),
+    ];
+    if (source === 'recorded') for (const url of urls) recordManifest(1, url);
+    expect(await findManifest(1, source === 'page' ? urls : [])).toBe('https://media.test/master.m3u8');
+  });
+
   it('keeps recordings when the extension reloads', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('unavailable')));
     recordManifest(1, 'https://media.test/one.mpd');

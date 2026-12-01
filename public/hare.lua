@@ -229,14 +229,20 @@ local function handle(client)
   respond(client, '503 Service Unavailable', '{}') -- No file is playing.
 end
 
-mp.add_periodic_timer(0.005, function()
+-- Only wakes the idle handler. Frequent wakes cost CPU, mostly on Windows, so only while Hare is asking
+-- (every 2 s when paired).
+local wake = mp.add_periodic_timer(0.25, function() end)
+local last_request = -math.huge
+
+mp.register_idle(function()
+  local now = mp.get_time()
   while true do
     local socket = net.accept(server, nil, nil)
     if not net.valid(socket) then break end
     net.nonblocking(socket)
-    clients[#clients + 1] = { socket = socket, request = '', opened = mp.get_time() }
+    clients[#clients + 1] = { socket = socket, request = '', opened = now }
+    last_request = now
   end
-  local now = mp.get_time()
   for _, client in ipairs(clients) do
     if client.after then
       if seq ~= client.after or now > client.deadline then respond(client, '200 OK', events_json(client.after)) end
@@ -254,6 +260,9 @@ mp.add_periodic_timer(0.005, function()
   for i = #clients, 1, -1 do
     if clients[i].done then table.remove(clients, i) end
   end
+  wake.timeout = now - last_request < 5 and 0.015 or 0.25
+  wake:kill()
+  wake:resume()
 end)
 
 msg.info('Hare sync is listening on 127.0.0.1:' .. PORT)
