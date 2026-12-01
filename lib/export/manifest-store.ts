@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import { isManifestUrl, MANIFEST_URL_PATTERNS } from './manifest-url';
+import { isManifestUrl, MANIFEST_URL_PATTERNS, withoutReloadParams } from './manifest-url';
 
 const KEY_PREFIX = 'manifests-';
 const MAX_MANIFESTS = 20;
@@ -33,9 +33,11 @@ export function watchManifests(): void {
 export function recordManifest(tabId: number, url: string): void {
   // Requests outside tabs include findManifest's own.
   if (tabId < 0 || !isManifestUrl(url)) return;
+  const manifest = withoutReloadParams(url);
   write(async () => {
     const urls = await manifests(tabId);
-    if (!urls.includes(url)) await browser.storage.local.set({ [key(tabId)]: [...urls, url].slice(-MAX_MANIFESTS) });
+    if (!urls.includes(manifest))
+      await browser.storage.local.set({ [key(tabId)]: [...urls, manifest].slice(-MAX_MANIFESTS) });
   });
 }
 
@@ -53,7 +55,9 @@ export function forgetAllManifests(): void {
 
 export async function findManifest(tabId: number, pageManifests: string[]): Promise<string | null> {
   await writes;
-  const urls = [...new Set([...pageManifests, ...(await manifests(tabId))])].slice(-MAX_MANIFESTS);
+  const urls = [...new Set([...pageManifests.map(withoutReloadParams), ...(await manifests(tabId))])].slice(
+    -MAX_MANIFESTS,
+  );
   const texts = await Promise.all(
     urls.map(async url => {
       try {
