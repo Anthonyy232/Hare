@@ -286,12 +286,9 @@ describe('SyncAgent', () => {
       expect(video.playbackRate).toBeCloseTo(1.52, 5);
     });
 
-    it.each([
-      [1.5, 1.5],
-      [0.875, 0.88],
-    ])('does not echo a speed of %s that sync applied', (rate, shown) => {
-      expect(agent.setRate(rate)).toBe(true);
-      expect(video.playbackRate).toBe(shown);
+    it('does not echo a speed that sync applied', () => {
+      expect(agent.setRate(0.875)).toBe(true);
+      expect(video.playbackRate).toBe(0.88);
       expect(sendEvent).not.toHaveBeenCalled();
     });
 

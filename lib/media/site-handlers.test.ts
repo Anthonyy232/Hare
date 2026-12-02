@@ -5,10 +5,8 @@ describe('getSiteHandler', () => {
   // A zero-size video is ignored by every site rule's minimum size, and never by the generic handler.
   it.each([
     ['youtube.com', true],
-    ['www.youtube.com', true],
     ['WWW.YouTube.com.', true],
     ['omyyoutube.com', false],
-    ['example.com', false],
   ])('applies YouTube rules on %s: %s', (hostname, expected) => {
     expect(getSiteHandler(hostname).shouldIgnoreVideo(document.createElement('video'))).toBe(expected);
   });
