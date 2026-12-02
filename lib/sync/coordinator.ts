@@ -58,7 +58,6 @@ function isValidReply<M extends PlayerMessage>(message: M, result: Reply<M>): re
   );
 }
 
-/** Owns the sync session: starting and stopping it, relaying player events, and correcting drift. */
 export class SyncCoordinator {
   readonly ready: Promise<void>;
   private session: SyncSession | null = null;
@@ -211,7 +210,7 @@ export class SyncCoordinator {
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
             if (result.success) return { ...result, frameId };
           } catch {
-            // Try the next frame. Every attempted frame is deactivated if startup fails.
+            // Every attempted frame is deactivated if startup fails.
           }
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');

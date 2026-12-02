@@ -25,7 +25,6 @@ interface MpvEvents {
   events: Array<{ action: SyncEventPayload['action']; position: number; rate: number }>;
 }
 
-/** mpv's side of a sync pair. */
 export class MpvClient implements SyncPlayer {
   private fileTitle = 'mpv';
   private file: string | null = null;
@@ -49,7 +48,6 @@ export class MpvClient implements SyncPlayer {
     }
   }
 
-  /** The title of the file mpv last reported. */
   get title(): string {
     return this.fileTitle;
   }

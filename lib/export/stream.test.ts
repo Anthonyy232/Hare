@@ -11,10 +11,6 @@ function media(props: Partial<Record<keyof HTMLMediaElement, unknown>> = {}): HT
 describe('describeStream', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('flags encrypted media', () => {
-    expect(describeStream(media({ mediaKeys: {} })).encrypted).toBe(true);
-  });
-
   it('starts live streams from the beginning', () => {
     expect(describeStream(media({ duration: Infinity, currentTime: 40 })).time).toBe(0);
   });

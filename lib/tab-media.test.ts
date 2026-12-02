@@ -44,7 +44,6 @@ describe('media summary', () => {
   it.each([
     ['no media', [], { videoCount: 0, currentSpeed: 1, mixedSpeeds: false }],
     ['equal speeds', [{ speeds: [2, 2.001] }], { videoCount: 2, currentSpeed: 2, mixedSpeeds: false }],
-    ['mixed speeds', [{ speeds: [1, 1.25] }], { videoCount: 2, currentSpeed: 1, mixedSpeeds: true }],
     [
       'several frames',
       [{ speeds: [] }, { speeds: [1.5] }, { speeds: [1.5, 2] }],

@@ -38,7 +38,6 @@ export function scanMediaTree(
   while (roots.length) {
     const current = roots.pop()!;
     if (current instanceof Element) visit(current);
-    // text and comment nodes can't be queried
     if ('querySelectorAll' in current) (current as ParentNode).querySelectorAll('*').forEach(visit);
   }
   return media;

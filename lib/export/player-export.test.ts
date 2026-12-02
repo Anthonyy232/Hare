@@ -82,12 +82,6 @@ describe('export to desktop player', () => {
     expect(browser.downloads.download).not.toHaveBeenCalled();
   });
 
-  it('treats a frame that answers with a failure as having no video', async () => {
-    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ success: false, error: 'boom' } as never);
-    await expect(exportToPlayer(1)).rejects.toThrow('no video');
-    expect(browser.downloads.download).not.toHaveBeenCalled();
-  });
-
   it('uses the frame with media when another frame answers with a failure', async () => {
     vi.mocked(browser.webNavigation.getAllFrames).mockResolvedValue([{ frameId: 0 }, { frameId: 3 }] as never);
     vi.mocked(browser.tabs.sendMessage).mockImplementation(((

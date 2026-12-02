@@ -1,7 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { FailureReply, HareMessage, Reply } from './messages';
 
-/** The reply to a request whose handler threw. */
 export function failureReply(error: unknown): FailureReply {
   return { success: false, error: error instanceof Error ? error.message : String(error) };
 }

@@ -1,7 +1,6 @@
 import type { KeyAction } from '../keybinds/key-actions';
 
 export interface ActionTarget {
-  /** Runs a shortcut's action with the shortcut's value. */
   perform(action: KeyAction, value: number): void;
 }
 
@@ -16,7 +15,6 @@ export interface HitmapButton {
 
 export interface PointerTarget extends ActionTarget {
   readonly id: string;
-  /** Presses one of the controller's own buttons. */
   press(action: KeyAction): void;
   getButtonHitmap(): HitmapButton[];
 }
