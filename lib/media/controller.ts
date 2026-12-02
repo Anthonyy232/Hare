@@ -79,8 +79,7 @@ export class VideoController implements PointerTarget {
     this.targetSpeed = safeMedia.getPlaybackRate(media);
 
     const shadow = this.wrapper.attachShadow({ mode: 'open' });
-    // Firefox content scripts throw "Accessing from Xray wrapper" on adoptedStyleSheets; fall back to <style>.
-    // See: https://bugzilla.mozilla.org/show_bug.cgi?id=1411641
+    // Firefox content scripts throw "Accessing from Xray wrapper" here: https://bugzilla.mozilla.org/show_bug.cgi?id=1411641
     try {
       shadow.adoptedStyleSheets = [getStyleSheet()];
     } catch {
@@ -140,7 +139,6 @@ export class VideoController implements PointerTarget {
     return safeMedia.getPlaybackRate(this.media);
   }
 
-  /** The user-intended playback speed, independent of any active sync rate correction. */
   get intendedSpeed(): number {
     return this.targetSpeed;
   }

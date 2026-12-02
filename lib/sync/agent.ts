@@ -6,7 +6,6 @@ import { IN_SYNC_SECONDS, type SyncEventPayload, type SyncPositionResponse } fro
 
 const SEEK_DEBOUNCE_MS = 50;
 
-/** What sync needs from the controller of the media it syncs. */
 export interface SyncedController {
   readonly media: HTMLMediaElement;
   /** The speed the user chose, without any rate correction. */

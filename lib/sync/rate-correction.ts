@@ -13,7 +13,6 @@ export class RateCorrection<R extends void | Promise<unknown>> {
     private readonly applyRate: (rate: number) => R,
   ) {}
 
-  /** The rate the player runs at without a correction. */
   get base(): number {
     return this.baseRate;
   }
@@ -29,7 +28,6 @@ export class RateCorrection<R extends void | Promise<unknown>> {
     return this.applyRate(this.baseRate + rateFactor);
   }
 
-  /** Ends a running correction at the chosen rate. */
   restore(): R | undefined {
     if (this.timer === undefined) return;
     clearTimeout(this.timer);

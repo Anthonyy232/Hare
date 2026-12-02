@@ -23,7 +23,6 @@ export function postFrameAction(target: Window, message: FrameAction): void {
   target.postMessage({ [MARKER]: true, ...message }, '*');
 }
 
-/** Runs a shortcut on this frame's controllers, or passes it on to child frames when there are none. */
 export function dispatchAction(controllers: ActionTarget[], action: KeyAction, value: number): boolean {
   if (controllers.length > 0) {
     for (const controller of controllers) controller.perform(action, value);
