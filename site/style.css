@@ -83,14 +83,13 @@ header nav a:hover { color: var(--ink); }
 .hero .lede { max-width: 34rem; margin: 24px auto 0; color: var(--muted); font-size: clamp(1.0625rem, 2vw, 1.25rem); line-height: 1.45; text-wrap: balance; }
 .hero .actions { justify-content: center; margin-top: 32px; }
 .hero .stage {
-  display: flex; justify-content: center; align-items: flex-start; gap: 0;
-  height: clamp(300px, 44vw, 440px);
+  display: flex; justify-content: center; align-items: center;
   margin-top: clamp(40px, 6vw, 64px);
-  padding: clamp(28px, 5vw, 48px) 24px 0;
-  border-radius: 24px 24px 0 0;
+  padding: clamp(24px, 5vw, 56px);
+  border-radius: 20px;
 }
 .video {
-  flex: 0 1 560px; height: 120%; margin-right: -72px;
+  flex: 0 1 600px; align-self: stretch; min-height: 300px; margin-right: -72px;
   border-radius: 14px; box-shadow: 0 30px 70px -20px #0009;
   background: radial-gradient(ellipse at 80% 95%, #3d6475, transparent 70%), radial-gradient(ellipse at 15% 10%, #2b3f55, transparent 60%), linear-gradient(135deg, #1d2733, #16212b);
 }
@@ -110,12 +109,9 @@ header nav a:hover { color: var(--ink); }
 .num { color: var(--muted); font: 500 0.9375rem var(--mono); }
 .feature h2, .install h2, .more h2 { margin-top: 14px; font-size: clamp(2.5rem, 6vw, 4rem); line-height: 1.02; }
 .feature p { margin-top: 20px; color: var(--muted); font-size: 1.125rem; }
-.feature .stage { display: flex; justify-content: center; align-items: flex-start; aspect-ratio: 1.12; padding-top: 9%; border-radius: 20px; }
-.feature .stage img { width: 58%; }
-.feature .stage.player { align-items: center; padding-top: 0; }
-.feature .stage.player img { width: 84%; }
-.feature .stage.wide { justify-content: flex-start; padding-left: 9%; }
-.feature .stage.wide img { width: 150%; max-width: none; }
+.feature .stage { display: flex; justify-content: center; align-items: center; aspect-ratio: 1.12; padding: 7%; border-radius: 20px; }
+.feature .stage picture { display: contents; }
+.feature .stage img { max-width: 100%; max-height: 100%; width: auto; }
 
 .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; margin: 30px 0 0; padding: 0; list-style: none; font-size: 0.9375rem; color: var(--muted); }
 .keys li { display: flex; align-items: center; gap: 12px; }
@@ -139,8 +135,6 @@ footer a { color: inherit; }
   header nav a:not(.keep) { display: none; }
   .video { display: none; }
   .feature, .install .cols, .more ul { grid-template-columns: minmax(0, 1fr); }
-  .feature .stage { aspect-ratio: 1; }
-  .feature .stage img { width: 72%; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
