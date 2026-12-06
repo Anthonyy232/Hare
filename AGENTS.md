@@ -1,6 +1,6 @@
 # Working on Hare
 
-A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio speed in Chrome and Firefox. `npm run dev` doesn't launch a browser: load the printed output folder unpacked in a separate profile.
+A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio speed in Chrome and Firefox.
 
 ## Code
 
@@ -28,10 +28,8 @@ A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio
 
 ## Hare
 
-- Put feature logic in its own folder and keep the entry points thin.
 - Anything that runs in pages, the popup or sync, and toolchain changes, need the end-to-end suite. Firefox-specific changes need the native Firefox suite; the mpv tests need mpv installed.
 - Mozilla reviewers rebuild from the source archive by following the README's "Building from source" section. Keep the archive's contents and those instructions true.
-- `site/` is the project website, not part of the extension or the source archive.
 
 ## Done means
 
@@ -43,6 +41,7 @@ A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio
 ## Docs
 
 - README is for users: what it does, how to get it, how to use it. No internals, no agent instructions.
+- The website in `site/` says what the README says; keep them in step.
 - This file is for agents: only what can't be found quickly in the code.
 - No meta docs in the repo (notes, audits, plans, reports).
 - Generated images are built from the orphan `media` branch; its README has the steps.
