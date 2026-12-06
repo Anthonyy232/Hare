@@ -2,6 +2,17 @@
 
 A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio speed in Chrome and Firefox.
 
+## Building
+
+Firefox add-on reviewers rebuild from this section. Release packages are built on Ubuntu with Node.js 24 and npm 11, as in Mozilla's default reviewer environment ([install Node.js](https://nodejs.org/en/download) if needed). In the extracted source archive, run:
+
+```bash
+npm ci
+npm run build:firefox
+```
+
+The extension is built to `.output/firefox-mv3/` and matches the submitted package. `npm ci` installs the exact versions in `package-lock.json` from the public npm registry; no credentials are needed.
+
 ## Code
 
 - Simple and direct. No speculative abstractions, options or extension points.
@@ -29,7 +40,7 @@ A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio
 ## Hare
 
 - Anything that runs in pages, the popup or sync, and toolchain changes, need the end-to-end suite. Firefox-specific changes need the native Firefox suite; the mpv tests need mpv installed.
-- Mozilla reviewers rebuild from the source archive by following the README's "Building from source" section. Keep the archive's contents and those instructions true.
+- Mozilla reviewers rebuild from the source archive by following the Building section above. Keep the archive's contents and those instructions true.
 
 ## Done means
 
@@ -40,9 +51,10 @@ A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio
 
 ## Docs
 
-- README is for users: what it does, how to get it, how to use it. No internals, no agent instructions.
+- README is for users: what it does, how to get it, how to use it. No building, contributing, internals or agent instructions; those live here.
 - The website in `site/` says what the README says; keep them in step.
-- This file is for agents: only what can't be found quickly in the code.
+- This file is for developers and agents: how to build, and what can't be found quickly in the code.
+- Each project stands alone: never mention, link or depend on the owner's other projects except as an ordinary published package.
 - No meta docs in the repo (notes, audits, plans, reports).
 - Generated images are built from the orphan `media` branch; its README has the steps.
 

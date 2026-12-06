@@ -19,6 +19,7 @@ export default defineConfig({
       'assets/**',
       'public/**',
       'README.md',
+      'AGENTS.md',
       'LICENSE',
       'package.json',
       'package-lock.json',

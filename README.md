@@ -76,20 +76,9 @@ Reload pages that were already open. Browser settings pages and some protected p
 
 Hare supports Firefox, Chrome and other Chromium browsers such as Edge. Safari isn't supported.
 
-## Building from source
+## Feedback
 
-For Firefox add-on review. Release packages are built on Ubuntu with Node.js 24 and npm 11, as in Mozilla's default reviewer environment ([install Node.js](https://nodejs.org/en/download) if needed). In the extracted source archive, run:
-
-```bash
-npm ci
-npm run build:firefox
-```
-
-The extension is built to `.output/firefox-mv3/` and matches the submitted package. `npm ci` installs the exact versions in `package-lock.json` from the public npm registry; no credentials are needed.
-
-## Contributing
-
-Report bugs in [issues](https://github.com/Anthonyy232/Hare/issues) and suggest features in [Discussions](https://github.com/Anthonyy232/Hare/discussions). Pull requests are welcome: run `npm run check` before opening one.
+Report bugs in [issues](https://github.com/Anthonyy232/Hare/issues) and suggest features in [Discussions](https://github.com/Anthonyy232/Hare/discussions).
 
 ## License
 
