@@ -63,7 +63,7 @@ A sets the playback speed and play or pause state. B keeps its starting offset, 
 - **Core settings**: turn Hare on or off, include audio-only media, or start with the controller hidden.
 - **Controller display**: opacity and button size, with a live preview.
 - **Keybindings**: each shortcut's key and amount. **Override site shortcut** wins when a site uses the same key.
-- **Excluded sites**: domains, URLs, or `/regular expressions/`, also applied to players embedded in those pages. Defaults: Instagram, X/Twitter, Imgur, Giphy, Tenor, Google Meet, Teams, Canva, CapCut, Clipchamp and the Descript editor. Hare also leaves live calls and screen shares alone on every site.
+- **Excluded sites**: domains, URLs, or `/regular expressions/`, also applied to players embedded in those pages. The defaults cover social feeds, GIF sites, video calls and video editors. Hare also leaves live calls and screen shares alone on every site.
 
 Click **Save settings** to apply changes to open pages. Settings follow you across devices through your browser's sync, and the popup and settings page follow your browser's light or dark theme.
 
@@ -83,7 +83,7 @@ Video calls and screen shares can't be opened. The first use asks for permission
 
 Reload pages that were already open. Browser settings pages and some protected pages can't run extensions. For local files, allow file access in the extension's details.
 
-Hare supports Firefox, Chrome and other Chromium browsers such as Edge (Edge isn't tested separately). Safari isn't supported.
+Hare supports Firefox, Chrome and other Chromium browsers such as Edge. Safari isn't supported.
 
 ## Building from source
 
