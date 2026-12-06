@@ -29,10 +29,9 @@ A browser extension (WXT, Svelte, TypeScript, MV3) that controls video and audio
 ## Hare
 
 - Put feature logic in its own folder and keep the entry points thin.
-- Run `npm run test:e2e` for anything that runs in pages, the popup or sync, and for toolchain changes.
-- Check Firefox-specific changes with `tests/native/firefox_e2e.py` (see its README). `mpv.spec.ts` needs mpv on PATH.
+- Anything that runs in pages, the popup or sync, and toolchain changes, need the end-to-end suite. Firefox-specific changes need the native Firefox suite; the mpv tests need mpv installed.
 - Mozilla reviewers rebuild from the source archive by following the README's "Building from source" section. Keep the archive's contents and those instructions true.
-- `site/` is the project website. It is not part of the extension or the source archive.
+- `site/` is the project website, not part of the extension or the source archive.
 
 ## Done means
 
