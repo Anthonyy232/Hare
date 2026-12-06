@@ -29,7 +29,7 @@ node readme/capture.cjs ../..           # only when the UI changed
 node readme/build.cjs ../..
 ```
 
-The capture serves the e2e fixture page (`tests/e2e/server.mjs`) as `watch.example`, opens two tabs titled "Grand Prix replay: onboard camera" and "Grand Prix replay: live commentary", sets 1.5× from the popup, pairs both tabs in Sync mode, and opens the settings page with the controller preview expanded. It runs in light and dark at 2x, in a throwaway profile. The on-page controller is saved as HTML and CSS (`controller.html`) so the build draws it sharp at any scale.
+The capture serves the e2e fixture page (`tests/e2e/server.mjs`) as `watch.example`, opens two tabs titled "Grand Prix replay: onboard camera" and "Grand Prix replay: live commentary", sets 1.5× from the popup, pairs both tabs in Sync mode, and saves the settings page's Controller display section (single-column layout, 600 px wide) with the preview expanded. It runs in light and dark at 2x, in a throwaway profile. The on-page controller is saved as HTML and CSS (`controller.html`) so the build draws it sharp at any scale.
 
 Commit the new inputs and `social-preview.png` here, and the changed images on `main`. GitHub has no API for the social preview: upload `social-preview.png` in the repository settings under Social preview.
 

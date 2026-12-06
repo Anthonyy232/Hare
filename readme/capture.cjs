@@ -66,14 +66,16 @@ async function capture(scheme) {
       fs.writeFileSync(`${out}/controller.html`, html + '\n');
     }
 
+    // The Controller display section in the single-column layout: a whole region that stays readable on a panel.
     const options = await ctx.newPage();
-    await options.setViewportSize({ width: 1040, height: 700 });
+    await options.setViewportSize({ width: 600, height: 1200 });
     await options.goto(`chrome-extension://${id}/options.html`);
     await options.getByRole('checkbox', { name: /Enable Hare/, checked: true }).waitFor();
     await options.getByRole('button', { name: 'Expanded' }).click();
     await options.getByRole('button', { name: 'Expanded', pressed: true }).waitFor();
     await options.evaluate(() => document.fonts.ready);
-    await options.screenshot({ path: `${out}/settings-${scheme}.png`, animations: 'disabled' });
+    const box = await options.locator('section', { has: options.getByRole('heading', { name: 'Controller display' }) }).boundingBox();
+    await options.screenshot({ path: `${out}/settings-${scheme}.png`, animations: 'disabled', clip: { x: 0, y: box.y + 1, width: 600, height: box.height - 1 } });
   } finally {
     await ctx.close();
     fs.rmSync(profile, { recursive: true, force: true });

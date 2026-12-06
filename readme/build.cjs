@@ -41,27 +41,35 @@ const controllerScript = `<script>
   document.querySelector('#controller div').attachShadow({ mode: 'open' }).innerHTML = ${JSON.stringify(controller)};
 </script>`;
 
-const hero = (dark, h = 760) => `${base(dark)}<style>
-  .card { height: ${h}px;${h < 700 ? ' border-radius: 0;' : ''} text-align: center; }
-  .brand { display: inline-flex; align-items: center; gap: 10px; margin-top: ${h < 700 ? 34 : 48}px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+// The video and both popups as one 960x375 group, scaled down only where the stage is shorter.
+// compact: one-line headline and no subline, for the social preview and store screenshot.
+const hero = (dark, h, compact = false) => {
+  const top = compact ? 196 : 452;
+  const zoom = Math.min(1, (h - top - 28 - 80) / 375);
+  return `${base(dark)}<style>
+  .card { height: ${h}px; text-align: center; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; margin-top: ${compact ? 36 : 48}px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
   .brand svg { width: 30px; height: 30px; }
-  h1 { margin: ${h < 700 ? 16 : 30}px 0 0; font-size: ${h < 700 ? 100 : 116}px; line-height: 0.98; }
+  h1 { margin: ${compact ? 18 : 30}px 0 0; font-size: ${compact ? 80 : 116}px; line-height: 0.98; }
   p { margin: 22px auto 0; max-width: 560px; text-wrap: balance; font-size: 20px; line-height: 1.45; color: var(--muted); }
-  .stage { position: absolute; left: 120px; right: 120px; top: ${h < 700 ? 380 : 452}px; height: 420px; border-radius: 24px 24px 0 0; }
-  .video { left: 60px; top: 48px; width: 560px; height: 420px; }
-  .shot.back { left: 520px; top: 70px; width: 330px; transform: rotate(-4deg); }
-  .shot.front { left: 650px; top: 44px; width: 330px; }
+  .stage { position: absolute; left: 28px; right: 28px; top: ${top}px; bottom: 28px; border-radius: 20px; display: grid; place-items: center; }
+  .group { position: relative; width: 960px; height: 375px; zoom: ${zoom}; }
+  .video { left: 0; top: 0; width: 600px; height: 375px; }
+  .shot { position: absolute; width: 330px; }
+  .shot.back { left: 500px; top: 26px; transform: rotate(-4deg); }
+  .shot.front { left: 630px; top: 20px; }
 </style>
 <div class="card">
   <div class="brand">${mark}Hare</div>
-  <h1 class="serif">any video,<br>at <i>your</i> speed</h1>
-  <p>Speed control, keyboard shortcuts and <span style="white-space:nowrap">two-tab</span> sync for every player on the web.</p>
-  <div class="stage">
+  <h1 class="serif">any video,${compact ? ' ' : '<br>'}at <i>your</i> speed</h1>
+  ${compact ? '' : '<p>Speed control, keyboard shortcuts and <span style="white-space:nowrap">two-tab</span> sync for every player on the web.</p>'}
+  <div class="stage"><div class="group">
     <div class="video"><div class="bar"></div><div id="controller"><div></div></div></div>
     <img class="shot back" src="${b64(`popup-${dark ? 'light' : 'dark'}.png`)}">
     <img class="shot front" src="${b64(`popup-${dark ? 'dark' : 'light'}.png`)}">
-  </div>
+  </div></div>
 </div>${controllerScript}`;
+};
 
 const feature = (dark, n, title, text, extra, stage) => `${base(dark)}<style>
   .card { height: 560px; display: grid; grid-template-columns: 1fr 640px; }
@@ -71,7 +79,8 @@ const feature = (dark, n, title, text, extra, stage) => `${base(dark)}<style>
   p { margin: 20px 0 0; font-size: 19px; line-height: 1.5; color: var(--muted); }
   .extra { margin-top: 30px; }
   .legend { margin-top: 10px; font-size: 14px; color: var(--muted); }
-  .stage { margin: 28px 28px 28px 0; border-radius: 20px; }
+  .stage { margin: 28px 28px 28px 0; border-radius: 20px; display: grid; place-items: center; }
+  .stage .shot { position: static; }
 </style>
 <div class="card">
   <div class="copy"><div class="num">${n}</div><h2 class="serif">${title}</h2><p>${text}</p>${extra}</div>
@@ -83,11 +92,11 @@ const features = scheme => {
   const dark = scheme === 'dark';
   return {
     'feature-speed': feature(dark, '01', 'Speed, <i>one key</i> away', 'From 0.07× to 16× on any HTML5 video or audio. Use the keyboard, the popup, or the controller on the player.', keys,
-      `<img class="shot" style="left:140px;top:64px;width:360px" src="${b64(`popup-${scheme}.png`)}">`),
+      `<img class="shot" style="width:326px" src="${b64(`popup-${scheme}.png`)}">`),
     'feature-sync': feature(dark, '02', 'Two tabs, <i>one</i> timeline', 'Pair media in two tabs, or a tab and mpv. They play, pause, seek and change speed together, and keep the offset you set.', '',
-      `<img class="shot" style="left:140px;top:38px;width:360px" src="${b64(`sync-setup-${scheme}.png`)}">`),
+      `<img class="shot" style="width:326px" src="${b64(`sync-setup-${scheme}.png`)}">`),
     'feature-settings': feature(dark, '03', 'Tuned <i>to you</i>', 'Rebind every shortcut, restyle the controller with a live preview, and exclude the sites where you would rather Hare stayed out of the way.', '',
-      `<img class="shot" style="left:56px;top:56px;width:900px" src="${b64(`settings-${scheme}.png`)}">`),
+      `<img class="shot" style="width:532px" src="${b64(`settings-${scheme}.png`)}">`),
   };
 };
 
@@ -101,7 +110,8 @@ const player = `${base(false)}<style>
 <div class="video"><div class="bar"></div><div id="controller"><div></div></div></div>${controllerScript}`;
 
 // Chrome Web Store: 1280x800 screenshots and the 440x280 promo tile, opaque with square corners.
-const storeShot = html => html + '<style>.card { height: 800px; border-radius: 0; } .stage .shot { translate: 0 120px; }</style>';
+// The taller stage lets the popups grow; the settings region already fills the stage width.
+const storeShot = html => html + '<style>.card { height: 800px; border-radius: 0; } .stage .shot { zoom: 1.3; max-width: 409px; }</style>';
 const promo = `${base(false)}<style>
   body { width: 440px; height: 280px; display: grid; place-content: center; justify-items: center; background: var(--wash); }
   .brand { display: flex; align-items: center; gap: 12px; font-size: 44px; font-weight: 700; letter-spacing: -0.02em; }
@@ -114,7 +124,7 @@ const promo = `${base(false)}<style>
   const browser = await chromium.launch();
   fs.mkdirSync(store, { recursive: true });
   for (const scheme of ['light', 'dark']) {
-    await render(browser, hero(scheme === 'dark'), `${readme}/hero-${scheme}.png`, { width: 1280, height: 760, scale: 1.6, transparent: true });
+    await render(browser, hero(scheme === 'dark', 936), `${readme}/hero-${scheme}.png`, { width: 1280, height: 936, scale: 1.6, transparent: true });
     for (const [name, html] of Object.entries(features(scheme))) {
       await render(browser, html, `${readme}/${name}-${scheme}.png`, { width: 1280, height: 560, scale: 1.6, transparent: true });
     }
@@ -122,8 +132,8 @@ const promo = `${base(false)}<style>
   }
   await render(browser, player, `${site}/controller.png`, { width: 440, height: 280, scale: 2 });
   // GitHub has no API for the social preview; it is uploaded by hand from this file.
-  await render(browser, hero(false, 640), path.join(__dirname, '../social-preview.png'), { width: 1280, height: 640 });
-  const shots = [hero(false, 800) + '<style>.card { border-radius: 0; }</style>', ...Object.values(features('light')).map(storeShot)];
+  await render(browser, hero(false, 640, true) + '<style>.card { border-radius: 0; }</style>', path.join(__dirname, '../social-preview.png'), { width: 1280, height: 640 });
+  const shots = [hero(false, 800, true) + '<style>.card { border-radius: 0; }</style>', ...Object.values(features('light')).map(storeShot)];
   for (const [i, html] of shots.entries()) await render(browser, html, `${store}/screenshot-${i + 1}.png`, { width: 1280, height: 800 });
   await render(browser, promo, `${store}/promo-small.png`, { width: 440, height: 280 });
   await browser.close();
