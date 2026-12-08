@@ -48,7 +48,8 @@
         "noDescendingSpecificity": "off"
       },
       "suspicious": {
-        "noConfusingVoidType": "off"
+        "noConfusingVoidType": "off",
+        "noPlaywrightWaitForTimeout": "error"
       }
     }
   },
