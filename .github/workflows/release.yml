@@ -65,8 +65,33 @@ jobs:
           path: artifacts/
           pattern: '*-package-v*'
           merge-multiple: true
+      - name: Draft the title and notes
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          echo "title=Hare ${TAG#v}" >> "$GITHUB_OUTPUT"
+          previous=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          cat > notes.md <<EOF
+          ![Hare ${TAG#v}](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/media/releases/$TAG.png)
+
+          <!-- One line per change, written for users: no internals, dependency lists or test counts. Delete empty sections. -->
+
+          ### New
+
+          ### Improved
+
+          ### Fixed
+
+          **Install:** [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hare-video-controller/) · [Chrome Web Store](https://chromewebstore.google.com/detail/hare/ammjljaajbbpfeiiecicidpjnlagamkn)
+
+          **Full changelog:** [$previous...$TAG](https://github.com/$GITHUB_REPOSITORY/compare/$previous...$TAG)
+          EOF
       - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
+          name: ${{ steps.draft.outputs.title }}
+          body_path: notes.md
           files: artifacts/*.zip
           fail_on_unmatched_files: true
           draft: true
