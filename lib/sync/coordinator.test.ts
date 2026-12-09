@@ -60,7 +60,6 @@ describe('SyncCoordinator', () => {
     return coordinator.start(tabA, tabB);
   }
 
-  /** Replaces the coordinator as a background worker restart would, keeping session storage. */
   async function restartWorker() {
     const persisted = await browser.storage.session.get(null);
     await coordinator.stop('worker stopped');
@@ -172,12 +171,12 @@ describe('SyncCoordinator', () => {
 
     it('compensates for the time gap between A and B position reads', async () => {
       await startPair(1, 2, { currentTime: 100, timestamp: 1000 }, { currentTime: 100, timestamp: 1500 });
-      expect(coordinator.getStatus()).toMatchObject({ offset: expect.closeTo(-0.5, 5) });
+      expect(coordinator.getStatus()).toMatchObject({ bAheadOfASeconds: expect.closeTo(-0.5, 5) });
     });
 
     it('does not extrapolate paused inputs', async () => {
       await startPair(1, 2, { currentTime: 100, timestamp: 1000, paused: true }, { currentTime: 100, timestamp: 1500 });
-      expect(coordinator.getStatus()).toMatchObject({ offset: expect.closeTo(0, 5) });
+      expect(coordinator.getStatus()).toMatchObject({ bAheadOfASeconds: expect.closeTo(0, 5) });
     });
   });
 
@@ -193,7 +192,7 @@ describe('SyncCoordinator', () => {
         active: true,
         videoA: { title: 'Tab 3' },
         videoB: { title: 'Tab 4' },
-        offset: 5,
+        bAheadOfASeconds: 5,
         nudgeStep: 0.5,
       });
     });
@@ -202,13 +201,13 @@ describe('SyncCoordinator', () => {
       await startPair(1, 2, {}, { currentTime: 5 });
       answer('SYNC_GET_POSITION', () => position({ currentTime: 10, paused: true }));
       coordinator.nudgeOffset(0.5);
-      expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
+      expect(coordinator.getStatus()).toMatchObject({ bAheadOfASeconds: 5.5 });
       await vi.advanceTimersByTimeAsync(0);
       expect(sent('SYNC_DRIFT_CORRECT')).toEqual([
         { tabId: 2, payload: { method: 'seek', position: 15.5 }, frameId: 0 },
       ]);
       expect(() => coordinator.nudgeOffset(NaN)).toThrow('valid offset');
-      expect(coordinator.getStatus()).toMatchObject({ offset: 5.5 });
+      expect(coordinator.getStatus()).toMatchObject({ bAheadOfASeconds: 5.5 });
       await coordinator.stop('user stopped sync');
       expect(() => coordinator.nudgeOffset(0.5)).toThrow('ended');
     });
@@ -351,7 +350,7 @@ describe('SyncCoordinator', () => {
         { currentTime: 10, timestamp: 1000, buffering: true },
         { currentTime: 20, timestamp: 2000, paused: true },
       );
-      expect(coordinator.getStatus()).toMatchObject({ offset: 10 });
+      expect(coordinator.getStatus()).toMatchObject({ bAheadOfASeconds: 10 });
       expect(sent('SYNC_PAUSE')).toContainEqual({ tabId: 4, payload: { buffering: true, position: 20 }, frameId: 0 });
     });
 
@@ -400,7 +399,6 @@ describe('SyncCoordinator', () => {
     });
 
     it('does not flag false drift when both tabs play at the same non-1.0x rate', async () => {
-      // Both at 2.0x, sampled 1s apart; rate-blind extrapolation would see 1s of drift.
       const now = Date.now();
       mockSendMessage
         .mockResolvedValueOnce(position({ currentTime: 100, playbackRate: 2, timestamp: now - 1000 }))

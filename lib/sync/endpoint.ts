@@ -11,7 +11,6 @@ import { KEEPALIVE_PORT } from './types';
 const KEEPALIVE_RECONNECT_MS = 240_000;
 const KEEPALIVE_PING_MS = 20_000;
 
-/** A content frame's side of a sync pair: the one media element it syncs, and the port that keeps sync alive. */
 export class SyncEndpoint {
   private agent: SyncAgent | null = null;
   private port: Browser.runtime.Port | null = null;
@@ -21,7 +20,6 @@ export class SyncEndpoint {
     return this.agent?.media === media;
   }
 
-  /** Replies to sync's messages; undefined for messages that aren't sync's, since null is a real reply. */
   handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
       case 'SYNC_ACTIVATE':
@@ -42,7 +40,6 @@ export class SyncEndpoint {
     this.agent.destroy();
     this.agent = null;
     this.stopKeepAlive();
-    // If this is lost, the coordinator still ends a side that stops answering.
     if (notifyCoordinator) sendToBackground({ type: 'STOP_SYNC' }).catch(() => {});
   }
 
@@ -57,7 +54,6 @@ export class SyncEndpoint {
       sendToBackground({ type: 'SYNC_EVENT', payload: event }).catch(() => {});
     });
     this.startKeepAlive();
-    // Report the user's chosen speed: the media may be mid drift correction.
     return { success: true, ...this.agent.getPosition(), playbackRate: controller.intendedSpeed };
   }
 
@@ -69,7 +65,6 @@ export class SyncEndpoint {
         try {
           this.port?.postMessage({ type: 'PING' });
         } catch {
-          // Disconnected port; the next rotation reconnects.
           this.port = null;
         }
       }, KEEPALIVE_PING_MS),
@@ -80,7 +75,6 @@ export class SyncEndpoint {
     this.port?.disconnect();
     try {
       const port = browser.runtime.connect({ name: KEEPALIVE_PORT });
-      // Let the next rotation reconnect; immediate retries can loop during unload.
       port.onDisconnect.addListener(() => {
         if (this.port === port) this.port = null;
       });

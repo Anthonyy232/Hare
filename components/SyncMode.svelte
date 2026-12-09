@@ -17,7 +17,7 @@
   let error: string | null = $state(null);
   let brokenIcons: number[] = $state([]);
   const active = $derived.by(() => syncStatus?.active ? syncStatus : null);
-  const offsetDisplay = $derived(offsetLabel(active?.offset ?? 0));
+  const offsetDisplay = $derived(offsetLabel(active?.bAheadOfASeconds ?? 0));
   const expanded = $derived(showSetup || active !== null);
   const message = $derived(error ?? (showSetup && !loading && candidates.length < 2 ? 'Play media in at least two tabs to sync them.' : null));
   $effect(() => { onExpandedChange(expanded); });
@@ -26,11 +26,9 @@
   let copied = $state(false);
   const mpvFound = $derived(candidates.some(candidate => candidate.tabId === MPV_TAB_ID));
 
-  // Add mpv as soon as it opens a video, so setup needs no refresh.
   $effect(() => {
     if (!showSetup || mpvFound) return;
     const timer = setInterval(async () => {
-      // Retried on the next tick.
       const found = await sendToBackground({ type: 'GET_MPV_CANDIDATE' }).catch(() => null);
       if (!found || 'error' in found || loading || mpvFound) return;
       candidates = [...candidates, found];
@@ -60,7 +58,6 @@
       const reply = await sendToBackground({ type: 'GET_SYNC_STATUS' });
       if (!('error' in reply)) syncStatus = reply;
     } catch {
-      // A failed poll does not mean the session ended; keep Stop available.
     }
   }
 
@@ -101,7 +98,6 @@
     starting = false;
   }
 
-  /** Resolves whether sync accepted the change; a refusal is shown as the error. */
   async function changeSync(
     message: Extract<HareMessage, { type: 'START_SYNC' | 'STOP_SYNC' | 'NUDGE_OFFSET' | 'SET_NUDGE_STEP' }>,
     failure = 'Could not update sync. Try again.',
@@ -304,7 +300,6 @@
   .setup-hint { margin: 0; font-size: 0.75rem; color: var(--color-text-muted); }
 
   .sync-tabs, .candidate-list { display: flex; flex-direction: column; }
-  /* Full-width rows, like the popup's other rows. */
   .candidate-list { max-height: 12.5rem; margin-inline: -1.25rem; overflow-y: auto; }
   .sync-tab { display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0; font-size: 0.8125rem; }
   .sync-tab + .sync-tab, .candidate + .candidate { border-top: 1px solid var(--color-divider); }

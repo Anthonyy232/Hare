@@ -8,14 +8,12 @@ const SEEK_DEBOUNCE_MS = 50;
 
 export interface SyncedController {
   readonly media: HTMLMediaElement;
-  /** The speed the user chose, without any rate correction. */
   readonly intendedSpeed: number;
   setSpeed(speed: number): void;
   applyTransientRate(rate: number): void;
   setIntendedSpeedListener(listener: ((speed: number) => void) | null): void;
 }
 
-/** Reports a tab's media events to sync and carries out the commands sync sends back. */
 export class SyncAgent implements SyncPlayer {
   readonly media: HTMLMediaElement;
   private pendingPause = 0;
@@ -100,7 +98,6 @@ export class SyncAgent implements SyncPlayer {
     this.emit('buffering_end');
   }
 
-  /** The user chose a new speed here; a speed sync just applied comes back equal to the base and isn't echoed. */
   private handleIntendedSpeed(rate: number): void {
     if (sameSpeed(rate, this.correction.base)) return;
     this.correction.setBase(rate);
@@ -162,7 +159,6 @@ export class SyncAgent implements SyncPlayer {
   /** Fails for a rate outside what browsers play, such as mpv above 16x. */
   setRate(rate: number): boolean {
     if (!Number.isFinite(rate) || rate <= 0) return false;
-    // Based on the controller's rounding, so its report of the new speed isn't taken for a user change.
     const speed = clampSpeed(rate);
     this.correction.setBase(speed);
     this.controller.setSpeed(speed);

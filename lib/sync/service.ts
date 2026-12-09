@@ -7,11 +7,7 @@ import { MpvClient } from './mpv';
 import { createTransport, tabTitle } from './transport';
 import { KEEPALIVE_PORT, MPV_TAB_ID, type SyncCandidate } from './types';
 
-/**
- * Sync mode's background side. Registers its browser listeners when created, so call it
- * synchronously while the background worker starts.
- */
-export function startSyncService() {
+export function registerSyncListeners() {
   const mpv = new MpvClient({
     onEvent: event => {
       void coordinator.handleSyncEvent(MPV_TAB_ID, event);
@@ -36,7 +32,6 @@ export function startSyncService() {
     void coordinator.ready.then(() => coordinator.handleTabRemoved(tabId));
   });
 
-  /** Replies to sync's messages; undefined for messages that aren't sync's, since null is a real reply. */
   async function handle(
     message: HareMessage,
     sender: Browser.runtime.MessageSender,
@@ -54,7 +49,6 @@ export function startSyncService() {
         await coordinator.start(message.payload.tabIdA, message.payload.tabIdB);
         return { success: true };
       case 'STOP_SYNC': {
-        // A late stop from a removed or nonparticipating content frame must not end a new pair.
         const fromExtensionPage = sender.url?.startsWith(browser.runtime.getURL('/')) === true;
         if (!fromExtensionPage && sender.tab?.id != null && !coordinator.hasVideo(sender.tab.id, sender.frameId))
           return { success: true };

@@ -2,6 +2,8 @@ import { browser } from 'wxt/browser';
 import { askEveryFrame, sendToBackground } from '../messaging';
 import type { StreamInfo } from './stream';
 
+export const PLAYLIST_FILE_NAME = 'hare.m3u';
+
 /** VLC reads these options; hare.lua applies them in mpv. Some hosts require the site referrer. */
 function playlist(url: string, title: string, time: number, page: string): string {
   const { origin } = new URL(page);
@@ -50,10 +52,9 @@ export async function exportToPlayer(tabId: number): Promise<'opened' | 'saved'>
     new Blob([playlist(url, title, media.time, media.page)], { type: 'audio/x-mpegurl' }),
   );
   try {
-    // hare.lua recognizes playlists by this name to apply their options in mpv.
     const id = await browser.downloads.download({
       url: file,
-      filename: 'hare.m3u',
+      filename: PLAYLIST_FILE_NAME,
       conflictAction: 'overwrite',
       saveAs: false,
     });

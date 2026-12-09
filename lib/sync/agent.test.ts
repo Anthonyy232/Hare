@@ -215,7 +215,6 @@ describe('SyncAgent', () => {
     it('judges a peer-requested seek by the real position, not a site override', () => {
       Object.defineProperty(video, 'seeking', { value: true, configurable: true });
       Object.defineProperty(video, 'buffered', { value: { length: 1, start: () => 0, end: () => 20 } });
-      // The element reports 10, inside the buffered range; the real position is 50.
       vi.spyOn(safeMedia, 'getCurrentTime').mockReturnValueOnce(50);
       agent.pause(undefined, true);
       expect(sendEvent).toHaveBeenCalledWith(expect.objectContaining({ action: 'buffering_start' }));
@@ -256,7 +255,7 @@ describe('SyncAgent', () => {
   });
 
   it('does not let a no-op coordinator seek swallow the next user seek', () => {
-    agent.seek({ position: 10, tolerance: 0 }); // Already at 10, so no seeked event follows.
+    agent.seek({ position: 10, tolerance: 0 });
 
     video.currentTime = 10.01;
     video.dispatchEvent(new Event('seeked'));

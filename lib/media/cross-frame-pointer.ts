@@ -2,9 +2,6 @@ import { isKeyAction } from '../keybinds/key-actions';
 import type { HitmapButton, PointerTarget } from './controller-contracts';
 import { postFrameAction } from './frame-actions';
 
-// Host overlays can intercept clicks above cross-origin players. Child frames publish
-// button bounds so their direct parent can forward the matching controller action.
-
 const HITMAP_POLL_MS = 500;
 
 type HareHitmapMessage = {

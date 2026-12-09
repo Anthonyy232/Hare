@@ -58,7 +58,6 @@ export async function loadSettings(): Promise<Settings> {
   return normalizeSettings(await settingsStorage.getValue());
 }
 
-/** Saves the normalized form of `settings` and returns it. */
 export async function saveSettings(settings: Settings): Promise<Settings> {
   const normalized = normalizeSettings(settings);
   const errors = validateBlacklist(normalized.blacklist);
@@ -98,7 +97,6 @@ function parseRule(line: string): Rule {
   return { type: 'domain', pattern: normalizeHost(url.hostname) };
 }
 
-/** Every line of the list with its rule: null for a blank line or one that isn't a rule. */
 function parseBlacklist(blacklist: string): Array<{ line: string; rule: Rule | null }> {
   return blacklist.split('\n').map(line => {
     try {
@@ -122,10 +120,6 @@ export function isBlacklisted(blacklist: string, hostname: string): boolean {
   );
 }
 
-/**
- * The excluded-sites list without the rules naming exactly this site,
- * or null when a broader domain or regular expression would still exclude it.
- */
 export function includeSite(blacklist: string, hostname: string): string | null {
   const host = normalizeHost(hostname);
   const remaining = parseBlacklist(blacklist)
@@ -140,7 +134,6 @@ export type SiteAction = 'enable' | 'include' | 'settings';
 const BROADER_RULE =
   'A broader domain or regular expression excludes this site. Edit the excluded sites in Settings to use Hare here.';
 
-/** Why Hare can't run on a page, with the step that would let it, or null when it can. */
 export function siteBlock(
   settings: Settings,
   url: string,
@@ -164,7 +157,6 @@ export function siteBlock(
       };
 }
 
-/** Lets Hare run on `url`, re-reading first so settings changed elsewhere survive. */
 export async function allowSite(action: Exclude<SiteAction, 'settings'>, url: string): Promise<void> {
   const settings = await loadSettings();
   if (action === 'enable') settings.enabled = true;

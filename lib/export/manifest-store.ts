@@ -18,8 +18,7 @@ function write(operation: () => Promise<void>): void {
   writes = writes.then(operation).catch(error => logger.error('Could not update recorded stream manifests:', error));
 }
 
-/** Records the manifests each tab requests, for as long as the tab shows the same page. Call it while the background worker starts. */
-export function watchManifests(): void {
+export function registerManifestListeners(): void {
   browser.webRequest.onCompleted.addListener(({ tabId, url }) => recordManifest(tabId, url), {
     urls: MANIFEST_URL_PATTERNS,
   });
@@ -31,7 +30,6 @@ export function watchManifests(): void {
 }
 
 export function recordManifest(tabId: number, url: string): void {
-  // Requests outside tabs include findManifest's own.
   if (tabId < 0 || !isManifestUrl(url)) return;
   const manifest = withoutReloadParams(url);
   write(async () => {

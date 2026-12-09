@@ -124,7 +124,6 @@ class FirefoxFlows(unittest.TestCase):
         url = self.d.current_url
         self.d.switch_to.window(self.options_handle)
         previous = set(self.d.window_handles)
-        # Mount the popup while its media tab is active, just as a toolbar popup does.
         popup = self.promise("(async()=>{const tabs=await browser.tabs.query({}); const media=tabs.find(t=>t.url===arguments[0]); await browser.tabs.update(media.id,{active:true}); return browser.tabs.create({url:arguments[1],active:false})})()", url, BASE + "popup.html")
         self.until(lambda: self.promise("browser.tabs.get(arguments[0])", popup["id"])["status"] == "complete")
         handle = self.until(lambda: next(iter(set(self.d.window_handles) - previous), None))
@@ -254,8 +253,7 @@ class FirefoxFlows(unittest.TestCase):
         Select(self.css("select[aria-label='Nudge step']")).select_by_value("0.5")
         self.until(lambda: self.rpc("GET_SYNC_STATUS")["nudgeStep"] == .5)
         self.button("Shift B later").click()
-        self.until(lambda: self.rpc("GET_SYNC_STATUS")["offset"] in (4.5, 5.5, -4.5, -5.5))
-        # The UI defines A by click order, so use its recorded tab URLs for directional assertions.
+        self.until(lambda: self.rpc("GET_SYNC_STATUS")["bAheadOfASeconds"] in (4.5, 5.5, -4.5, -5.5))
         status = self.rpc("GET_SYNC_STATUS")
         url_a = self.promise("browser.tabs.get(arguments[0]).then(t=>t.url)", status["videoA"]["tabId"])
         primary, follower = (a, b) if url_a.endswith("sync-a") else (b, a)
@@ -267,7 +265,7 @@ class FirefoxFlows(unittest.TestCase):
         self.d.switch_to.window(primary)
         self.media("v.currentTime=25")
         self.d.switch_to.window(follower)
-        self.until(lambda: abs(self.media("v.currentTime") - (25 + status["offset"])) < .1)
+        self.until(lambda: abs(self.media("v.currentTime") - (25 + status["bAheadOfASeconds"])) < .1)
         self.d.switch_to.window(primary)
         self.promise("document.querySelector('video').play()")
         self.d.switch_to.window(follower)

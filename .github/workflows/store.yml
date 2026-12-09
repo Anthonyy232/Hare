@@ -59,9 +59,11 @@ jobs:
 
           # Source has to be multipart and release notes JSON, so two requests
           id=$(amo --form-string "upload=$uuid" -F "source=@hare-$version-sources.zip" "$API/addon/$ADDON/versions/" | jq .id)
-          # Plain text: no banner, links or bold install and changelog lines
+          as_store_plain_text() {
+            sed -E '/^!\[/d; /^<!--/d; /^\*\*/d; s/^#+ //; s/\[([^]]*)\]\([^)]*\)/\1/g'
+          }
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body -q .body \
-            | sed -E '/^!\[/d; /^<!--/d; /^\*\*/d; s/^#+ //; s/\[([^]]*)\]\([^)]*\)/\1/g' \
+            | as_store_plain_text \
             | jq -Rs '{release_notes: {"en-US": trim}, approval_notes: "Build steps: the Building section of AGENTS.md in the source archive."}' \
             | amo -X PATCH -H 'Content-Type: application/json' --data @- "$API/addon/$ADDON/versions/$id/" > /dev/null
           echo "::notice::Hare $version submitted to Firefox Add-ons for review"

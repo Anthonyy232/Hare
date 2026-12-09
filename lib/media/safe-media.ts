@@ -4,11 +4,8 @@ const mediaProto = HTMLMediaElement.prototype;
 
 const currentTimeDescriptor = Object.getOwnPropertyDescriptor(mediaProto, 'currentTime')!;
 const playbackRateDescriptor = Object.getOwnPropertyDescriptor(mediaProto, 'playbackRate')!;
-// Called with .call on each element, so they never rely on a bound this.
-// oxlint-disable-next-line typescript/unbound-method
-const playMethod = mediaProto.play;
-// oxlint-disable-next-line typescript/unbound-method
-const pauseMethod = mediaProto.pause;
+const playMethod = Object.getOwnPropertyDescriptor(mediaProto, 'play')!.value as HTMLMediaElement['play'];
+const pauseMethod = Object.getOwnPropertyDescriptor(mediaProto, 'pause')!.value as HTMLMediaElement['pause'];
 
 export function clampSeekTime(media: HTMLMediaElement, value: number): number {
   if (!Number.isFinite(value)) throw new RangeError('Seek position must be finite');
@@ -28,7 +25,6 @@ export function clampSeekTime(media: HTMLMediaElement, value: number): number {
   return clamp(value, 0, Number.isFinite(media.duration) ? media.duration : Infinity);
 }
 
-/** Media accessors that sites can't intercept by overriding properties on the element. */
 export const safeMedia = {
   getCurrentTime(media: HTMLMediaElement): number {
     return currentTimeDescriptor.get!.call(media) as number;

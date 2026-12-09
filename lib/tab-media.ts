@@ -24,7 +24,6 @@ export function mediaSummary(frames: Array<{ speeds: number[] }>): MediaSummary 
   };
 }
 
-/** Sets the speed of all media in a tab. False when there is none, or some could not be set. */
 export async function setTabSpeed(tabId: number, speed: number): Promise<boolean> {
   const frames = (await getTabMedia(tabId)).filter(frame => frame.speeds.length > 0);
   const results = await Promise.allSettled(

@@ -76,7 +76,6 @@ export class MediaRegistry {
     if (this.destroyed || !media.isConnected || this.entries.get(media)?.controller) return;
     if (media instanceof HTMLAudioElement && !this.settings.enableAudio) return;
     if (playsMediaStream(media) || (media instanceof HTMLVideoElement && this.siteHandler.shouldIgnoreVideo(media))) {
-      // Late-loading players may qualify once they have dimensions, another source or start playing.
       if (!this.entries.has(media)) {
         const listeners = new AbortController();
         this.entries.set(media, { listeners });

@@ -15,12 +15,10 @@ import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
 import { isBlacklisted, loadSettings, watchSettings } from './settings/settings';
 import { SyncEndpoint } from './sync/endpoint';
 
-/** Runs Hare in this frame while settings allow it, until the page unloads or the context is invalidated. */
 export async function startPageSession(ctx: ContentScriptContext): Promise<void> {
   const sync = new SyncEndpoint();
   let settings: Settings = DEFAULT_SETTINGS;
   let settingsVersion = 0;
-  // Unknown until boot has read the stored settings too.
   let pageHostname: string | undefined;
   let inBackForwardCache = false;
   let cleanedUp = false;
@@ -70,7 +68,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     settingsVersion++;
     reconcile();
   };
-  // A watched change beats a read that started before it.
   const unwatchSettings = watchSettings(applySettings);
   const readSettings = async (): Promise<void> => {
     const version = settingsVersion;
@@ -122,7 +119,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   };
   const handlePageShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
-    // Cleared first so a pagehide during the read puts the page back in the cache.
     inBackForwardCache = false;
     void readSettings();
   };
@@ -131,7 +127,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('pageshow', handlePageShow);
 
-  // Embedded frames also honor the top page's exclusion. A tab without a URL has no hostname.
   const [, hostname] = await Promise.all([
     readSettings(),
     withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
@@ -141,7 +136,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   ]);
   if (cleanedUp) return;
   pageHostname = hostname;
-  // Frames answer only once booted; the popup reads silence as "reload this tab".
   browser.runtime.onMessage.addListener(messageListener);
   reconcile();
 }

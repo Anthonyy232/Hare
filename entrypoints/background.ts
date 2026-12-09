@@ -1,13 +1,13 @@
 import { browser } from 'wxt/browser';
-import { findManifest, watchManifests } from '../lib/export/manifest-store';
+import { findManifest, registerManifestListeners } from '../lib/export/manifest-store';
 import { logger } from '../lib/logger';
 import type { HareMessage, Reply } from '../lib/messages';
 import { failureReply } from '../lib/messaging';
-import { startSyncService } from '../lib/sync/service';
+import { registerSyncListeners } from '../lib/sync/service';
 
 export default defineBackground(() => {
-  const sync = startSyncService();
-  watchManifests();
+  const sync = registerSyncListeners();
+  registerManifestListeners();
 
   browser.runtime.onMessage.addListener((message: HareMessage, sender, sendResponse) => {
     const handle = async (): Promise<Reply<HareMessage>> => {

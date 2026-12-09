@@ -172,7 +172,6 @@
   .key-cell, .value-control { display: flex; align-items: center; gap: 0.375rem; }
   .key-cell { width: 100%; max-width: 9.375rem; }
   .key-btn, .value-input { min-height: 2.25rem; font: 600 0.8125rem var(--font-mono); }
-  /* A thicker bottom edge reads as a keycap. */
   .key-btn { flex: 1; min-width: 0; padding: 0.375rem 0.625rem; border-bottom-width: 3px; overflow-wrap: anywhere; }
   .key-btn:hover { border-color: var(--color-accent-line); }
   .key-btn.listening { color: #fff; border-color: var(--color-accent-fill-hover); background: var(--color-accent-fill); }

@@ -50,7 +50,6 @@ export function createControllerView() {
     button.type = 'button';
     button.className = 'hare-btn';
     button.dataset.action = action;
-    // The button only ever hides; the shortcut toggles.
     button.setAttribute('aria-label', action === 'display' ? 'Hide controller' : ACTIONS[action].label);
     button.append(createIcon(icon));
     buttons.set(action, button);

@@ -35,12 +35,10 @@ export async function getFrameIds(tabId: number): Promise<number[]> {
     const frames = await withTimeout(browser.webNavigation.getAllFrames({ tabId }));
     return frames?.length ? frames.map(frame => frame.frameId) : [0];
   } catch {
-    // The top frame can be asked without the frame list.
     return [0];
   }
 }
 
-/** Sends to every frame of a tab; frames without Hare, or that fail to answer, are left out. */
 export async function askEveryFrame<M extends HareMessage>(
   tabId: number,
   message: M,

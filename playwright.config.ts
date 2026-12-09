@@ -22,7 +22,6 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       testIgnore: 'mpv.spec.ts',
     },
-    // A running mpv is a sync candidate in every browser, so it must not overlap other tests.
     {
       name: 'mpv',
       use: { ...devices['Desktop Chrome'] },

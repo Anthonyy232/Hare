@@ -4,7 +4,6 @@ import { DEFAULT_SETTINGS } from '../settings/schema';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
 
-// The observer's idle deadline; far below the 5 s stale sweep, so only mutations can explain a removal.
 const OBSERVER_FLUSH_MS = 100;
 
 let registry: MediaRegistry;

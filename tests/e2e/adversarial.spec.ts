@@ -225,7 +225,6 @@ test('shortcut capture rejects duplicates and modifiers, clears keys, and suppor
   await options.getByRole('button', { name: 'Clear shortcut for Increase speed', exact: true }).click();
   await options.getByRole('button', { name: 'Save settings' }).click();
   await expect(key).toHaveText('Unbound');
-  // The label updates before the save lands; wait for storage so the page has the cleared key.
   await expect
     .poll(
       async () =>
@@ -241,7 +240,6 @@ test('sync candidates recover from missing tabs and setup can be cancelled', asy
   const popup = await openUI(extension, 'popup', a);
   await popup.getByRole('button', { name: 'Sync mode' }).click();
   await expect(popup.getByRole('alert')).toContainText('at least two');
-  // Setup polls for mpv and lists whatever it gets back.
   expect(await rpc(popup, 'GET_MPV_CANDIDATE')).toBeNull();
   const b = await openVideo(extension.context, '?candidate-b');
   await popup.getByRole('button', { name: 'Refresh', exact: true }).click();
@@ -316,7 +314,6 @@ test('forced shortcuts override page listeners but never intercept typing', asyn
     keyBindings: DEFAULT_SETTINGS.keyBindings.map(binding => ({ ...binding, force: true })),
   });
   const siteKeys = () => page.evaluate(() => (globalThis as any).siteKeys);
-  // Settings reach the page asynchronously; once forced, the site stops seeing the key.
   await expect
     .poll(async () => {
       const before = await siteKeys();
@@ -421,7 +418,6 @@ test('periodic drift correction repairs a displaced playing follower', async ({ 
   await startSync(popup, a, b);
   await play(a);
   await expect.poll(() => paused(b)).toBe(false);
-  // Displace B through the agent's no-echo command so the coordinator must detect drift.
   await sendToTab(popup, b, { type: 'SYNC_DRIFT_CORRECT', payload: { method: 'seek', position: 15 } });
   await expect
     .poll(

@@ -28,7 +28,6 @@ export function listenForShortcuts(getControllers: () => ActionTarget[], getBind
     }
   };
 
-  // Capture on window so document/body handlers cannot hide shortcuts.
   window.addEventListener('keydown', handleKeyDown, { capture: true });
   return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
 }

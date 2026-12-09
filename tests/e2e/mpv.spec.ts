@@ -14,7 +14,6 @@ async function mpvState(): Promise<{ time: number; paused: boolean; speed: numbe
   }
 }
 
-/** Sends a command the way a user's key press would, bypassing Hare. */
 function mpvCommand(...command: unknown[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = net.connect(pipe, () => socket.end(`${JSON.stringify({ command })}\n`, resolve));
@@ -62,10 +61,9 @@ test.describe('mpv', () => {
       expect.objectContaining({ tabId: -1, domain: 'mpv' }),
     );
     expect(await rpc(popup, 'START_SYNC', { tabIdA: await tabId(popup, page), tabIdB: -1 })).toEqual({ success: true });
-    expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(10, 1);
+    expect((await rpc(popup, 'GET_SYNC_STATUS')).bAheadOfASeconds).toBeCloseTo(10, 1);
     await play(page);
     await expect.poll(async () => (await mpvState())?.paused).toBe(false);
-    // Drift correction closes the gap left by the browser's slower audio start.
     await expect
       .poll(
         async () => {
