@@ -7,22 +7,15 @@ export type PlayerMessage =
   | Extract<HareMessage, { type: 'SYNC_ACTIVATE' | 'SYNC_DEACTIVATE' | 'SYNC_GET_POSITION' }>
   | SyncCommand;
 
-/** Move to `position`, unless the player is already within `tolerance` seconds of it. */
 export interface SeekTarget {
   position: number;
   tolerance: number;
 }
 
-/**
- * A player that sync can drive: a tab's media or mpv.
- * Seeks and new rates end a running rate correction.
- */
 export interface SyncPlayer {
   pause(seek: SeekTarget | undefined, buffering: boolean): void | Promise<void>;
-  /** Resolves false when the player refused to play or a later command superseded this one. */
   play(seek: SeekTarget | undefined): Promise<boolean>;
   seek(target: SeekTarget): void | Promise<void>;
-  /** Resolves whether the player now runs at `rate`. */
   setRate(rate: number): boolean | Promise<boolean>;
   correctRate(rateFactor: number, durationMs: number): void | Promise<void>;
 }

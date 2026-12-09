@@ -1,9 +1,3 @@
--- Hare sync for mpv: lets the Hare browser extension keep this player in sync with a browser tab.
--- Install: put this file in mpv's scripts folder
---   Windows: %APPDATA%\mpv\scripts\    macOS and Linux: ~/.config/mpv/scripts/
--- Then open a video in mpv and choose it in Hare's Sync mode list.
--- It also plays Hare's Open in video player links from sites that check where requests come from.
-
 local msg = require 'mp.msg'
 local utils = require 'mp.utils'
 
@@ -75,6 +69,7 @@ else
   local O_NONBLOCK, EAGAIN = mac and 4 or 2048, mac and 35 or 11
   local SOL_SOCKET, SO_REUSEADDR = mac and 0xffff or 1, mac and 4 or 2
   local MSG_NOSIGNAL = mac and 0 or 0x4000
+  local SO_NOSIGPIPE = 0x1022
   local one = ffi.new('int[1]', 1)
   net.valid = function(s) return s >= 0 end
   net.socket = function() return C.socket(2, 1, 6) end
@@ -84,7 +79,7 @@ else
   net.would_block = function() return ffi.errno() == EAGAIN end
   net.nonblocking = function(s)
     C.fcntl(s, 4, ffi.new('int', bit.bor(C.fcntl(s, 3), O_NONBLOCK)))
-    if mac then C.setsockopt(s, SOL_SOCKET, 0x1022, one, 4) end -- SO_NOSIGPIPE
+    if mac then C.setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, one, 4) end
   end
   net.reuse = function(s) C.setsockopt(s, SOL_SOCKET, SO_REUSEADDR, one, 4) end
 end
@@ -139,7 +134,6 @@ mp.register_event('playback-restart', function()
   expected_seek = nil
   if file and not landed then emit('seek') end
 end)
--- A file change bumps seq without an event, so a waiting /events request answers with the new file.
 mp.register_event('file-loaded', function()
   files_loaded = files_loaded + 1
   file = mp.get_property('pid', '0') .. '-' .. files_loaded
@@ -198,7 +192,7 @@ local buffer = ffi.new('char[4096]')
 local function respond(client, status, body)
   local response = ('HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n%s')
     :format(status, #body, body)
-  net.send(client.socket, response, #response) -- Small enough to always fit the socket's send buffer.
+  net.send(client.socket, response, #response)
   net.close(client.socket)
   client.done = true
 end
@@ -226,7 +220,7 @@ local function handle(client)
   if path ~= '/state' and path ~= '/set' then return respond(client, '404 Not Found', '{}') end
   local current = state()
   if current then return respond(client, '200 OK', utils.format_json(current)) end
-  respond(client, '503 Service Unavailable', '{}') -- No file is playing.
+  respond(client, '503 Service Unavailable', '{}')
 end
 
 -- Only wakes the idle handler. Frequent wakes cost CPU, mostly on Windows, so only while Hare is asking

@@ -79,7 +79,6 @@ test('discovers and cleans up media in pre-existing nested shadow trees', async 
   await page.evaluate(() => {
     const host = document.querySelector('#shadow-host')!.shadowRoot!.querySelector('#nested-host')!;
     host.attachShadow({ mode: 'open' }).innerHTML = '<div><video controls src="/media.wav"></video></div>';
-    // The outer observed root receives a mutation, which discovers the nested root.
     host.append(document.createElement('span'));
   });
   await expect(page.locator('hare-controller')).toHaveCount(1);
@@ -181,7 +180,6 @@ test('popup finds a playlist the page loaded before Hare started watching', asyn
   await page.goto(`${fixture}?hls`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
   const popup = await openUI(extension, 'popup', page);
-  // Forget what the background saw, as when Hare is installed after the page loads.
   const key = `manifests-${await tabId(popup, page)}`;
   await expect
     .poll(() =>
@@ -240,7 +238,6 @@ test('speed presets reflect actual rates and take precedence over an unfinished 
   await slower.focus();
   await slower.press('Space');
   await expect.poll(() => rate(video)).toBe(0.75);
-  // Reset releases Hare's intentional non-default rate enforcement.
   await popup.getByRole('button', { name: 'Set speed to 1×', exact: true }).click();
   await expect.poll(() => rate(video)).toBe(1);
   await video.locator('video').evaluate((v: HTMLVideoElement) => {
@@ -464,7 +461,6 @@ test('dragging stays under the pointer and inside scaled, bordered players', asy
     await page.mouse.move(video.x, video.y);
     expect((await handle.boundingBox())!.x).toBeCloseTo(released.x, 0);
     expect((await handle.boundingBox())!.y).toBeCloseTo(released.y, 0);
-    // Back to the start for the next scale.
     const end = (await handle.boundingBox())!;
     await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2);
     await page.mouse.down();
@@ -502,7 +498,7 @@ test('sync pairs two tabs, relays play/pause/rate/seek, and stops on close', asy
   await seek(b, 15);
   const popup = await openUI(extension, 'popup', a);
   await startSync(popup, a, b);
-  expect((await rpc(popup, 'GET_SYNC_STATUS')).offset).toBeCloseTo(5);
+  expect((await rpc(popup, 'GET_SYNC_STATUS')).bAheadOfASeconds).toBeCloseTo(5);
   await play(a);
   await expect.poll(() => paused(b)).toBe(false);
   await a.keyboard.press('d');

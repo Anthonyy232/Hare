@@ -128,7 +128,6 @@ const RULES: readonly SiteRule[] = [
       '[data-pagelet="Stories"], [aria-label*="Stories"], [data-pagelet="ProfilePhoto"], [data-ad-preview], [data-pagelet*="AdPreferences"]',
     minWidth: 100,
     minHeight: 100,
-    // Small, often muted feed previews.
     ignoreIf: video => video.muted && video.offsetWidth < 300,
   },
   {

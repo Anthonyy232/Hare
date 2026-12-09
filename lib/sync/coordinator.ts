@@ -20,11 +20,9 @@ import {
 const STORAGE_KEY = 'syncSession';
 const DEFAULT_NUDGE_STEP = 0.1;
 const DRIFT_CHECK_INTERVAL_MS = 2000;
-/** Drift below this is caught up by playing slightly faster; above it, by seeking. */
 const RATE_ADJUST_THRESHOLD_SECONDS = 0.15;
 const RATE_ADJUST_FACTOR = 0.02;
 const RATE_ADJUST_DURATION_MS = 3000;
-/** How long a recovered player must stay ready before both resume. */
 const BUFFERING_STABLE_MS = 50;
 const MAX_SEND_FAILURES = 5;
 
@@ -61,7 +59,6 @@ function isValidReply<M extends PlayerMessage>(message: M, result: Reply<M>): re
 export class SyncCoordinator {
   readonly ready: Promise<void>;
   private session: SyncSession | null = null;
-  /** Bumped whenever a session ends, so a startup that began before can tell it was cancelled. */
   private revision = 0;
   private starting: Promise<void> | null = null;
   private teardownDone: Promise<void> = Promise.resolve();
@@ -88,20 +85,18 @@ export class SyncCoordinator {
     }
   }
 
-  /** Ends the session, and cancels a startup in progress. */
   async stop(reason: string): Promise<void> {
     const starting = this.starting;
     await this.teardown(reason);
-    // start() reports its own failure.
     await starting?.catch(() => {});
   }
 
   nudgeOffset(delta: number): void {
     if (!this.session) throw new Error('The sync session has ended.');
     if (!Number.isFinite(delta)) throw new Error('Choose a valid offset.');
-    this.session.offset += delta;
+    this.session.bAheadOfASeconds += delta;
     this.bump();
-    logger.debug('Offset nudged', { newOffset: this.session.offset });
+    logger.debug('Offset nudged', { newOffset: this.session.bAheadOfASeconds });
     void this.realignB();
   }
 
@@ -114,12 +109,12 @@ export class SyncCoordinator {
 
   getStatus(): SyncStatusResponse {
     if (!this.session) return { active: false };
-    const { videoA, videoB, offset, nudgeStep } = this.session;
+    const { videoA, videoB, bAheadOfASeconds, nudgeStep } = this.session;
     return {
       active: true,
       videoA: { title: videoA.title },
       videoB: { title: videoB.title },
-      offset,
+      bAheadOfASeconds,
       nudgeStep,
     };
   }
@@ -183,7 +178,7 @@ export class SyncCoordinator {
       if (!session || revision !== this.revision) return;
       this.session = session;
       this.startDriftCorrection();
-      logger.debug('Sync session restored after the worker restarted', { offset: session.offset });
+      logger.debug('Sync session restored after the worker restarted', { bAheadOfASeconds: session.bAheadOfASeconds });
     } catch (error) {
       logger.error('Failed to restore sync session:', error);
     }
@@ -209,14 +204,11 @@ export class SyncCoordinator {
           try {
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
             if (result.success) return { ...result, frameId };
-          } catch {
-            // Every attempted frame is deactivated if startup fails.
-          }
+          } catch {}
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
       };
       const attempts = [activate(tabIdA), activate(tabIdB)] as const;
-      // Let both finish before failing, so every frame either one activated is in `attempted` for cleanup.
       await Promise.allSettled(attempts);
       const [a, b] = await Promise.all(attempts);
       ensureCurrent();
@@ -256,14 +248,13 @@ export class SyncCoordinator {
   }
 
   private begin(videoA: SyncedVideo, a: SyncPositionResponse, videoB: SyncedVideo, b: SyncPositionResponse): void {
-    // The two positions were read at different moments; compare them at the later one.
     const refTime = Math.max(a.timestamp, b.timestamp);
     const positionA = extrapolate(a, refTime);
     const positionB = extrapolate(b, refTime);
     this.session = {
       videoA,
       videoB,
-      offset: positionB - positionA,
+      bAheadOfASeconds: positionB - positionA,
       nudgeStep: DEFAULT_NUDGE_STEP,
       generation: 0,
       bufferingSide: null,
@@ -273,7 +264,11 @@ export class SyncCoordinator {
     void this.persistSession();
     if (a.buffering) void this.handleBufferingStart('A', positionA);
     if (b.buffering) void this.handleBufferingStart('B', positionB);
-    logger.debug('Sync session started', { tabA: videoA.tabId, tabB: videoB.tabId, offset: this.session.offset });
+    logger.debug('Sync session started', {
+      tabA: videoA.tabId,
+      tabB: videoB.tabId,
+      bAheadOfASeconds: this.session.bAheadOfASeconds,
+    });
   }
 
   private teardown(reason: string): Promise<void> {
@@ -307,14 +302,13 @@ export class SyncCoordinator {
     if (!positionA || this.session !== session || session.generation !== generation) return;
     await this.sendTo('B', {
       type: 'SYNC_DRIFT_CORRECT',
-      payload: { method: 'seek', position: Math.max(0, extrapolate(positionA, Date.now()) + session.offset) },
+      payload: { method: 'seek', position: Math.max(0, extrapolate(positionA, Date.now()) + session.bAheadOfASeconds) },
     });
   }
 
-  /** Where `side` should be while the other side is at `position`. */
   private positionFor(side: Side, position: number): number {
-    const { offset } = this.session!;
-    return position + (side === 'B' ? offset : -offset);
+    const { bAheadOfASeconds } = this.session!;
+    return position + (side === 'B' ? bAheadOfASeconds : -bAheadOfASeconds);
   }
 
   private sideOf(tabId: number, frameId?: number): Side | null {
@@ -347,7 +341,6 @@ export class SyncCoordinator {
     this.bump();
     await this.sendTo(target, {
       type: 'SYNC_PAUSE',
-      // Near the start, the offset can't be kept; pause the other side where it is.
       payload: { buffering: true, position: targetPosition < 0 ? undefined : targetPosition },
     });
   }
@@ -392,15 +385,13 @@ export class SyncCoordinator {
         else this.handleBufferingEnd(side);
       }
       if (session.bufferingSide !== null || positionA.buffering || positionB.buffering) return;
-      // Pause/play events reconcile paused players; drift correction cannot.
       if (positionA.paused || positionB.paused) return;
 
       const now = Date.now();
       const correctedA = extrapolate(positionA, now);
       const correctedB = extrapolate(positionB, now);
-      const expectedB = correctedA + session.offset;
-      const expectedA = correctedB - session.offset;
-      // One video is near its start, so the offset can't be kept here. Don't fight the user.
+      const expectedB = correctedA + session.bAheadOfASeconds;
+      const expectedA = correctedB - session.bAheadOfASeconds;
       if (expectedB < 0 || expectedA < 0) return;
 
       const drift = correctedB - expectedB;
@@ -427,7 +418,6 @@ export class SyncCoordinator {
     return this.sendTo(side, { type: 'SYNC_GET_POSITION' });
   }
 
-  /** Sends to a side of the current session. Replies that arrive after the session changed are dropped. */
   private async sendTo<M extends PlayerMessage>(side: Side, message: M): Promise<Replies[M['type']] | null> {
     const session = this.session;
     if (!session) return null;

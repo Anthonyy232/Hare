@@ -22,6 +22,10 @@
     const value = draft.trim() ? Number(draft) : NaN;
     if (Number.isFinite(value) && !sameSpeed(value, speed)) onSpeedChange(value);
   }
+
+  function buttonWillReplaceDraft(nextFocus: EventTarget | null): boolean {
+    return nextFocus instanceof HTMLButtonElement && root.contains(nextFocus);
+  }
 </script>
 
 <div class="speed-control-root" bind:this={root}>
@@ -64,8 +68,7 @@
     oninput={(event) => { editing = true; draft = event.currentTarget.value; }}
     onfocus={() => { editing = true; }}
     onblur={(event) => {
-      // Clicking one of these buttons replaces the draft, so it must not also commit it.
-      if (event.relatedTarget instanceof HTMLButtonElement && root.contains(event.relatedTarget)) editing = false;
+      if (buttonWillReplaceDraft(event.relatedTarget)) editing = false;
       else commit();
     }}
     onkeydown={(event) => {

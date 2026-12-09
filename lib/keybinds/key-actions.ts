@@ -57,7 +57,6 @@ export interface KeyBinding {
   force: boolean;
 }
 
-/** Shortcuts are single keys with a code: no modifiers, and not a key an input method is still composing. */
 export function isShortcutKey(event: KeyboardEvent): boolean {
   return (
     event.code !== '' &&

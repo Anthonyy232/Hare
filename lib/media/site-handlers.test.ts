@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { getSiteHandler } from './site-handlers';
 
 describe('getSiteHandler', () => {
-  // A zero-size video is ignored by every site rule's minimum size, and never by the generic handler.
   it.each([
     ['youtube.com', true],
     ['WWW.YouTube.com.', true],

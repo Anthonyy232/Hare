@@ -43,7 +43,6 @@ export function scanMediaTree(
   return media;
 }
 
-/** The media a user most likely means: playing before paused, then the largest. */
 export function primaryMedia<T extends { media: HTMLMediaElement }>(items: T[]): T | undefined {
   const area = (media: HTMLMediaElement) => {
     const rect = media.getBoundingClientRect();

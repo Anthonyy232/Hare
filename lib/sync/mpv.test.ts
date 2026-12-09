@@ -8,7 +8,6 @@ const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
   if (new URL(url).pathname !== '/events') return Response.json(state);
   const reply = eventReplies.shift();
   if (reply) return Response.json(reply);
-  // Like mpv, hold the request until there is news or the sync stops.
   return new Promise<Response>((_, reject) =>
     init.signal!.addEventListener('abort', () => reject(new Error('aborted'))),
   );

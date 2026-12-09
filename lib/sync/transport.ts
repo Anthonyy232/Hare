@@ -5,7 +5,6 @@ import type { PlayerMessage } from './commands';
 import type { MpvClient } from './mpv';
 import { MPV_TAB_ID } from './types';
 
-/** How sync reaches a player, whether it plays in a tab or in mpv. */
 export interface SyncTransport {
   send<M extends PlayerMessage>(tabId: number, message: M, frameId?: number): Promise<Reply<M>>;
   frames(tabId: number): Promise<number[]>;

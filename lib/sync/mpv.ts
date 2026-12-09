@@ -4,10 +4,8 @@ import { type PlayerMessage, runSyncCommand, type SeekTarget, type SyncPlayer } 
 import { RateCorrection } from './rate-correction';
 import { MPV_TAB_ID, type SyncCandidate, type SyncEventPayload, type SyncPositionResponse } from './types';
 
-// Served by public/hare.lua running inside mpv.
 const SERVER = 'http://127.0.0.1:42730';
 const REQUEST_TIMEOUT_MS = 2000;
-// Longer than hare.lua holds an /events request open when nothing happens (20 s).
 const EVENTS_TIMEOUT_MS = 30_000;
 const EVENTS_RETRY_MS = 1000;
 
@@ -65,7 +63,6 @@ export class MpvClient implements SyncPlayer {
         await this.restoreAndStop();
         return { success: true };
       case 'SYNC_GET_POSITION':
-        // Restarts the event stream after the background worker restarts.
         this.listen();
         return this.state();
       default:
@@ -106,7 +103,6 @@ export class MpvClient implements SyncPlayer {
   private async request<T>(path: string, timeoutMs = REQUEST_TIMEOUT_MS, signal?: AbortSignal): Promise<T> {
     const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(SERVER + path, {
-      // The script rejects requests without this header, which web pages can't send to it.
       headers: { 'X-Hare': '1' },
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
@@ -124,7 +120,6 @@ export class MpvClient implements SyncPlayer {
       paused: state.paused,
       buffering: state.buffering,
       playbackRate: state.speed,
-      // The script can be slow to notice a request, but reads the position just before replying.
       timestamp: Date.now(),
     };
   }
@@ -149,7 +144,7 @@ export class MpvClient implements SyncPlayer {
     const listener = new AbortController();
     this.listener = listener;
     void (async () => {
-      let after = -1; // The first reply only reports where mpv's event list is.
+      let after = -1;
       while (!listener.signal.aborted) {
         try {
           const reply = await this.request<MpvEvents>(`/events?after=${after}`, EVENTS_TIMEOUT_MS, listener.signal);

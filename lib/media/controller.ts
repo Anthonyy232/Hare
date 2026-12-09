@@ -19,7 +19,6 @@ function getStyleSheet(): CSSStyleSheet {
   return sharedStyleSheet;
 }
 
-/** Events after which the media plays another source, or none. */
 export const SOURCE_CHANGE_EVENTS = ['loadstart', 'emptied', 'error'];
 
 let controllerIdCounter = 0;
@@ -153,7 +152,6 @@ export class VideoController implements PointerTarget {
     this.clampPosition();
   }
 
-  /** Returns false when the player refused the speed. */
   setSpeed(speed: number): boolean {
     if (this.destroyed || !Number.isFinite(speed)) return false;
     const roundedSpeed = clampSpeed(speed);
@@ -266,7 +264,6 @@ export class VideoController implements PointerTarget {
     this.releasePositioningContext();
   }
 
-  /** Settings are normalized, so every action has a binding. */
   private valueFor(action: KeyAction): number {
     return this.settings.keyBindings.find(binding => binding.action === action)!.value;
   }
@@ -296,13 +293,16 @@ export class VideoController implements PointerTarget {
   private handleRateChange = (event: Event): void => {
     const isTransient = this.suppressRateEnforcementCount > 0;
     if (isTransient) this.suppressRateEnforcementCount--;
-    // Prevent player listeners from resetting the requested rate.
-    if (this.isEnforcingSpeed || isTransient) event.stopImmediatePropagation();
+    if (this.isEnforcingSpeed || isTransient) this.keepPagePlayerFromResettingRate(event);
     this.updateSpeedDisplay();
     if (isTransient) return;
     if (!this.isEnforcingSpeed) this.targetSpeed = this.speed;
     this.enforceSpeedIfNeeded();
   };
+
+  private keepPagePlayerFromResettingRate(rateChange: Event): void {
+    rateChange.stopImmediatePropagation();
+  }
 
   private verifyAndRepairPosition(): void {
     if (!this.media.isConnected) return;
@@ -409,7 +409,6 @@ export class VideoController implements PointerTarget {
     let maxX = minX + (parent.clientWidth || parent.offsetWidth || window.innerWidth / scaleX);
     let maxY = minY + (parent.clientHeight || parent.offsetHeight || window.innerHeight / scaleY);
 
-    // Site-specific containers often extend beyond the video, so clamp to the video itself.
     const videoRect = this.media.getBoundingClientRect();
     if (videoRect.width > 0 && videoRect.height > 0) {
       minX = Math.max(minX, (videoRect.left - left) / scaleX);

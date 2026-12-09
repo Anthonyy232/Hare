@@ -7,7 +7,6 @@ export class ObserverPool {
   private pendingMutations: MutationRecord[] = [];
   private flushId: number | null = null;
 
-  /** Media may be reported again; after `onNodesRemoved` some of it may be gone. */
   constructor(
     private onMediaFound: (media: HTMLMediaElement) => void,
     private onNodesRemoved: () => void,

@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PLAYLIST_FILE_NAME } from '../lib/export/player-export';
 import { ACTIONS } from '../lib/keybinds/key-actions';
 import { SPEED } from '../lib/speed';
 
@@ -41,5 +42,16 @@ describe('docs', () => {
       'SECURITY.md',
       'tests/native/README.md',
     ]);
+  });
+});
+
+describe('hare.lua', () => {
+  const script = readFileSync('public/hare.lua', 'utf8');
+
+  it('recognizes the playlist the extension saves, also when the browser numbers a repeat download', () => {
+    const [, luaPattern] = script.match(/playlist:match\('(.+?)'\)/) ?? [];
+    const pattern = new RegExp(luaPattern.replaceAll('%.', '\\.'));
+    expect(PLAYLIST_FILE_NAME).toMatch(pattern);
+    expect(`/downloads/${PLAYLIST_FILE_NAME.replace('.m3u', ' (1).m3u')}`).toMatch(pattern);
   });
 });

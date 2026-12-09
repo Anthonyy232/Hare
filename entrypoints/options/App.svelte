@@ -242,7 +242,6 @@
 </div>
 
 <style>
-  /* Keeps focused fields clear of the sticky save bar. */
   :global(html) { scroll-padding-bottom: 5rem; }
 
   .options {

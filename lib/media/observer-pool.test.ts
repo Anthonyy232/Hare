@@ -3,7 +3,6 @@ import { ObserverPool } from './observer-pool';
 
 describe('ObserverPool', () => {
   let pool: ObserverPool;
-  // Past the idle-callback deadline.
   const flush = () => vi.advanceTimersByTimeAsync(100);
   afterEach(() => {
     pool?.disconnect();
