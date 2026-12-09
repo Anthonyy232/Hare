@@ -15,9 +15,9 @@ The extension is built to `.output/firefox-mv3/` and matches the submitted packa
 
 ## Checks
 
-- `npm run check` must pass. CI also runs the end-to-end suite, lints commit messages and rebuilds the Firefox source archive with the steps above.
+- `npm run check` must pass.
 
 ## Agents
 
 - Pushing, amending and force-pushing are allowed. Ask before publishing a release or submitting to a store.
-- Leave changes you didn't make alone. Clean up scratch files, processes and emulators.
+- The README is for users: update it only for a feature big enough that they would care.

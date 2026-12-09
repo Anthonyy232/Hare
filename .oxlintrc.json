@@ -32,7 +32,7 @@
   "ignorePatterns": ["site/**", "tests/e2e/fixtures/*.html"],
   "overrides": [
     {
-      "files": ["**/*.test.ts", "tests/**", "scripts/**"],
+      "files": ["**/*.test.ts", "tests/**"],
       "rules": {
         "typescript/no-unsafe-argument": "off",
         "typescript/no-unsafe-assignment": "off",
