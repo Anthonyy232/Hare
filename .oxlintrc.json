@@ -43,6 +43,33 @@
         "typescript/require-await": "off",
         "typescript/no-misused-promises": "off"
       }
+    },
+    {
+      "files": ["lib/settings/schema.ts", "lib/keybinds/key-actions.ts", "lib/speed.ts", "lib/math.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["wxt", "wxt/*", "#imports", "webextension-polyfill", "@wxt-dev/*"],
+                "message": "Playwright tests import the default settings in Node, without extension APIs."
+              }
+            ]
+          }
+        ],
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "browser",
+            "message": "Playwright tests import the default settings in Node, without extension APIs."
+          },
+          {
+            "name": "chrome",
+            "message": "Playwright tests import the default settings in Node, without extension APIs."
+          }
+        ]
+      }
     }
   ]
 }

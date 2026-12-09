@@ -1,39 +1,30 @@
-# Dependencies
 node_modules/
 
-# WXT outputs
 .wxt/
 .svelte-check/
 .output/
 
-# IDE
 .idea/
 .vscode/
 .cursor/
 *.swp
 *.swo
 
-# OS
 .DS_Store
 Thumbs.db
 
-# Build artifacts
 *.zip
 
-# Logs
 *.log
 npm-debug.log*
 playwright-report/
 test-results/
 
-# Native Firefox tests
 .venv-firefox/
 
-# Environment
 .env
 .env.local
 
-# Agent files
 .claude/
 .agent/
 CLAUDE*.md
