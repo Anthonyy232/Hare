@@ -22,6 +22,8 @@ const fixture = fs.readFileSync(new URL('./fixtures/video.html', import.meta.url
 http
   .createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1:41739');
+    // A synthetic moving pattern for real video-track rendering, fullscreen and picture-in-picture:
+    // ffmpeg -f lavfi -i testsrc2=size=160x90:rate=10 -t 12 -c:v libvpx -b:v 60k -an fixtures/motion.webm
     if (url.pathname === '/motion.webm') {
       const media = fs.readFileSync(new URL('./fixtures/motion.webm', import.meta.url));
       res.writeHead(200, { 'Content-Type': 'video/webm', 'Content-Length': media.length });

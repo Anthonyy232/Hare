@@ -19,14 +19,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # check-commits reads the commits since the base.
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run check
+        env:
+          COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_TITLE: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.title || '' }}
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+      - name: Rebuild the Firefox package from its source archive with the AGENTS.md build steps
+        run: |
+          npx wxt zip -b firefox
+          unzip -q '.output/*-sources.zip' -d "$RUNNER_TEMP/sources"
+          unzip -q '.output/*-firefox.zip' -d "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/sources"
+          sed -n '/^```bash$/,/^```$/p' AGENTS.md | sed '1d;$d' | bash -e
+          diff -r .output/firefox-mv3 "$RUNNER_TEMP/package"
       - run: npm audit --audit-level=high
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

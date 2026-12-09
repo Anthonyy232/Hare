@@ -15,10 +15,11 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "pretest:e2e": "npm run build",
-    "lint": "biome ci && oxlint --type-aware",
+    "lint": "biome ci --error-on-warnings && oxlint --type-aware --deny-warnings",
+    "lint:commits": "git -c alias.x=\"!sh .githooks/check-commits\" x",
     "format": "biome check --write",
-    "type-check": "svelte-check --tsconfig ./tsconfig.json --tsgo",
-    "check": "npm run lint && npm run type-check && npm run test && npm run build && npm run build:firefox"
+    "type-check": "svelte-check --tsconfig ./tsconfig.json --tsgo --fail-on-warnings",
+    "check": "npm run lint:commits && npm run lint && npm run type-check && npm run test && npm run build && npm run build:firefox"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
