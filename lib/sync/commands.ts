@@ -16,7 +16,7 @@ export interface SyncPlayer {
   pause(seek: SeekTarget | undefined, buffering: boolean): void | Promise<void>;
   play(seek: SeekTarget | undefined): Promise<boolean>;
   seek(target: SeekTarget): void | Promise<void>;
-  setRate(rate: number): boolean | Promise<boolean>;
+  matchRate(rate: number): boolean | Promise<boolean>;
   correctRate(rateFactor: number, durationMs: number): void | Promise<void>;
 }
 
@@ -41,7 +41,7 @@ export async function runSyncCommand(player: SyncPlayer, message: SyncCommand): 
       await player.seek(align(message.payload.position));
       return { success: true };
     case 'SYNC_RATE':
-      return { success: await player.setRate(message.payload.rate) };
+      return { success: await player.matchRate(message.payload.rate) };
     case 'SYNC_DRIFT_CORRECT': {
       const drift = message.payload;
       if (drift.method === 'seek') await player.seek({ position: drift.position, tolerance: 0 });

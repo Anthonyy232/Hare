@@ -4,7 +4,6 @@ import type { StreamInfo } from './stream';
 
 export const PLAYLIST_FILE_NAME = 'hare.m3u';
 
-/** VLC reads these options; hare.lua applies them in mpv. Some hosts require the site referrer. */
 function playlist(url: string, title: string, time: number, page: string): string {
   const { origin } = new URL(page);
   // Opaque origins such as file: serialize as "null".

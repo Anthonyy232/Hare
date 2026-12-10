@@ -86,7 +86,7 @@ export class MpvClient implements SyncPlayer {
     await this.set(this.seekQuery(target));
   }
 
-  async setRate(rate: number): Promise<boolean> {
+  async matchRate(rate: number): Promise<boolean> {
     this.correction?.setBase(rate);
     await this.set({ speed: rate });
     return true;
