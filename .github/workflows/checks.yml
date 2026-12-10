@@ -17,6 +17,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,4 +49,29 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          retention-days: 7
+      - name: Check the build left the tree clean
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+
+  firefox:
+    name: Native Firefox e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:firefox
+      - run: |
+          python3 -m venv .venv-firefox
+          .venv-firefox/bin/pip install selenium==4.54.0
+      - run: xvfb-run -a .venv-firefox/bin/python tests/native/firefox_e2e.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: firefox-test-results
+          path: test-results/firefox/
           retention-days: 7
