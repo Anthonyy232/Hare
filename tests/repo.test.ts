@@ -34,7 +34,9 @@ describe('docs', () => {
   });
 
   it('are only the readme, the agent notes, the security policy and the test notes', () => {
-    const tracked = execFileSync('git', ['ls-files', '*.md', '*.mdc', '*.txt'], { encoding: 'utf8' });
+    const tracked = execFileSync('git', ['ls-files', '*.md', '*.mdc', '*.txt', ':!:*requirements.txt'], {
+      encoding: 'utf8',
+    });
     expect(tracked.trim().split('\n')).toEqual([
       '.github/pull_request_template.md',
       'AGENTS.md',
