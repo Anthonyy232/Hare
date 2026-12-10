@@ -6,7 +6,7 @@ The suite installs the production Firefox build in an isolated temporary profile
 npm ci
 npm run build:firefox
 python3 -m venv .venv-firefox
-.venv-firefox/bin/pip install selenium==4.54.0
+.venv-firefox/bin/pip install -r tests/native/requirements.txt
 FIREFOX_BINARY=/path/to/firefox xvfb-run -a .venv-firefox/bin/python tests/native/firefox_e2e.py
 ```
 

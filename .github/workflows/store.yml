@@ -24,6 +24,7 @@ jobs:
   firefox:
     name: Submit to Firefox Add-ons
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
       AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
@@ -71,6 +72,7 @@ jobs:
   chrome:
     name: Submit to Chrome Web Store
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       CHROME_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_SERVICE_ACCOUNT_JSON }}
       ITEM: https://chromewebstore.googleapis.com/v2/publishers/36dc15b9-f1cf-4dd0-9369-b7e01ec23cb3/items/ammjljaajbbpfeiiecicidpjnlagamkn

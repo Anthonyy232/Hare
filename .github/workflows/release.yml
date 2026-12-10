@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   verify:
@@ -19,6 +19,7 @@ jobs:
   build:
     name: Build ${{ matrix.browser }} Extension
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     needs: verify
     strategy:
       fail-fast: false
@@ -26,11 +27,7 @@ jobs:
         browser: [chrome, firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
+      - uses: ./.github/actions/setup
       - name: Read and validate version
         id: version
         shell: bash
@@ -42,7 +39,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Package extension
-        run: npx wxt zip -b ${{ matrix.browser }}
+        run: npm run zip -- -b ${{ matrix.browser }}
       - name: Upload submission packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -56,6 +53,7 @@ jobs:
   release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: build
     permissions:
       contents: write
