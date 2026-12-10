@@ -31,7 +31,7 @@ jobs:
       - run: npx playwright test
       - name: Rebuild the Firefox package from its source archive with the AGENTS.md build steps
         run: |
-          npx wxt zip -b firefox
+          npm run zip:firefox
           unzip -q '.output/*-sources.zip' -d "$RUNNER_TEMP/sources"
           unzip -q '.output/*-firefox.zip' -d "$RUNNER_TEMP/package"
           cd "$RUNNER_TEMP/sources"
