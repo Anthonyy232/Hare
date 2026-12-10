@@ -11,7 +11,6 @@ export default defineConfig({
     },
   },
   zip: {
-    // Only build inputs belong in the Firefox source archive.
     includeSources: [
       'entrypoints/**',
       'components/**',

@@ -69,9 +69,9 @@ const RULES: readonly SiteRule[] = [
   {
     domains: ['disneyplus.com', 'hulu.com', 'hotstar.com'],
     containers: [
-      '[data-testid="btm-media-client-wrapper"]', // Disney+
-      '.Player__container', // Hulu
-      '.player-base', // Hotstar
+      '[data-testid="btm-media-client-wrapper"]',
+      '.Player__container',
+      '.player-base',
       '[class*="player"]',
       '[class*="Player"]',
     ],

@@ -2,7 +2,6 @@
 hooks=$(dirname "$0")
 [ -f .pre-commit-config.yaml ] || git config core.hooksPath .githooks
 base=${COMMIT_BASE:-origin/main}
-# A new branch or a force push leaves no base to compare with.
 git rev-parse --verify --quiet "$base^{commit}" > /dev/null || base=HEAD~1
 commits=$(git rev-list --no-merges "$base..HEAD" 2> /dev/null) || {
     echo "check-commits: $base is not in this clone; commits not checked" >&2

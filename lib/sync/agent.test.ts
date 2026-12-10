@@ -286,18 +286,18 @@ describe('SyncAgent', () => {
     });
 
     it('does not echo a speed that sync applied', () => {
-      expect(agent.setRate(0.875)).toBe(true);
+      expect(agent.trySetRate(0.875)).toBe(true);
       expect(video.playbackRate).toBe(0.88);
       expect(sendEvent).not.toHaveBeenCalled();
     });
 
     it('fails a speed beyond what the browser plays', () => {
-      expect(agent.setRate(20)).toBe(false);
+      expect(agent.trySetRate(20)).toBe(false);
       expect(sendEvent).not.toHaveBeenCalled();
     });
 
     it('corrects drift around a speed that sync applied', () => {
-      agent.setRate(2);
+      agent.trySetRate(2);
       agent.correctRate(0.05, 1000);
       expect(video.playbackRate).toBeCloseTo(2.05, 5);
     });

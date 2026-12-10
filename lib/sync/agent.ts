@@ -156,8 +156,7 @@ export class SyncAgent implements SyncPlayer {
     this.pendingSeekPosition = this.media.seeking || Math.abs(after - before) > 1e-3 ? after : null;
   }
 
-  /** Fails for a rate outside what browsers play, such as mpv above 16x. */
-  setRate(rate: number): boolean {
+  trySetRate(rate: number): boolean {
     if (!Number.isFinite(rate) || rate <= 0) return false;
     const speed = clampSpeed(rate);
     this.correction.setBase(speed);
