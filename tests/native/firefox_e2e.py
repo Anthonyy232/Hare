@@ -255,7 +255,7 @@ class FirefoxFlows(unittest.TestCase):
         self.button("Shift B later").click()
         self.until(lambda: self.rpc("GET_SYNC_STATUS")["bAheadOfASeconds"] in (4.5, 5.5, -4.5, -5.5))
         status = self.rpc("GET_SYNC_STATUS")
-        url_a = self.promise("browser.tabs.get(arguments[0]).then(t=>t.url)", status["videoA"]["tabId"])
+        url_a = self.promise("browser.storage.session.get('syncSession').then(s=>browser.tabs.get(s.syncSession.videoA.tabId)).then(t=>t.url)")
         primary, follower = (a, b) if url_a.endswith("sync-a") else (b, a)
         self.d.switch_to.window(primary)
         self.css("h1").click()
