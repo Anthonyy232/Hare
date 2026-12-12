@@ -40,7 +40,7 @@ body {
 }
 img { display: block; max-width: 100%; height: auto; }
 a { color: var(--accent); text-underline-offset: 0.2em; }
-a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+a:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 h1, h2 {
   margin: 0;
   font: 400 1em/1 'Instrument Serif', Georgia, serif;
@@ -65,26 +65,26 @@ header nav a:hover { color: var(--ink); }
 
 .button {
   display: inline-flex; align-items: center; justify-content: center;
-  min-height: 48px; padding: 0 22px;
-  border: 1px solid var(--fill); border-radius: 8px;
+  min-height: 3rem; padding: 0.5rem 1.5rem;
+  border: 1px solid var(--fill); border-radius: 999px;
+  font-size: 1rem; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none;
   background: var(--fill); color: #fff;
-  font-weight: 600; text-decoration: none;
 }
 .button:hover { background: var(--fill-hover); border-color: var(--fill-hover); }
 .button.quiet { border-color: light-dark(#1c1b184d, #edeae34d); background: transparent; color: var(--ink); }
 .button.quiet:hover { background: light-dark(#1c1b1812, #edeae312); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 
 .stage { position: relative; overflow: hidden; background: var(--wash); }
 .shot { border-radius: 12px; box-shadow: 0 30px 70px -20px #0009, 0 0 0 1px #0000001a; }
 
-.hero { padding-top: clamp(28px, 6vw, 72px); text-align: center; }
+.hero { padding-top: clamp(2rem, 6vw, 4.5rem); text-align: center; }
 .hero h1 { font-size: clamp(3.5rem, 11vw, 7.25rem); line-height: 0.98; }
-.hero .lede { max-width: 34rem; margin: 24px auto 0; color: var(--muted); font-size: clamp(1.0625rem, 2vw, 1.25rem); line-height: 1.45; text-wrap: balance; }
-.hero .actions { justify-content: center; margin-top: 32px; }
+.hero .lede { max-width: 34rem; margin: 1.5rem auto 0; color: var(--muted); font-size: clamp(1.0625rem, 2vw, 1.25rem); line-height: 1.45; text-wrap: balance; }
+.hero .actions { justify-content: center; margin-top: 2rem; }
 .hero .stage {
   display: flex; justify-content: center; align-items: center;
-  margin-top: clamp(40px, 6vw, 64px);
+  margin-top: clamp(2.5rem, 6vw, 4rem);
   padding: clamp(24px, 5vw, 56px);
   border-radius: 20px;
 }
@@ -138,4 +138,8 @@ footer a { color: inherit; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+}
+
+@media (max-width: 35rem) {
+  .button { width: 100%; }
 }
