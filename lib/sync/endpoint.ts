@@ -1,15 +1,19 @@
 import { type Browser, browser } from 'wxt/browser';
-import type { VideoController } from '../media/controller';
+import { logger } from '../logger';
 import { primaryMedia } from '../media/detector';
 import type { FailureReply, HareMessage, Replies, Reply } from '../messages';
 import { sendToBackground } from '../messaging';
-import { SyncAgent } from './agent';
+import { SyncAgent, type SyncedController } from './agent';
 import { isSyncCommand, runSyncCommand } from './commands';
 import { KEEPALIVE_PORT } from './types';
 
 // Reopen the port before Chrome's five-minute cap closes it, and ping before the worker goes idle.
 const KEEPALIVE_RECONNECT_MS = 240_000;
 const KEEPALIVE_PING_MS = 20_000;
+
+function notifyBackground(message: Extract<HareMessage, { type: 'STOP_SYNC' | 'SYNC_EVENT' }>): void {
+  sendToBackground(message).catch(error => logger.debug('Sync notification failed:', error));
+}
 
 export class SyncEndpoint {
   private agent: SyncAgent | null = null;
@@ -20,7 +24,7 @@ export class SyncEndpoint {
     return this.agent?.media === media;
   }
 
-  handle(message: HareMessage, findControllers: () => VideoController[]): Promise<Reply<HareMessage>> | undefined {
+  handle(message: HareMessage, findControllers: () => SyncedController[]): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
       case 'SYNC_ACTIVATE':
         return Promise.resolve(this.activate(findControllers()));
@@ -40,18 +44,17 @@ export class SyncEndpoint {
     this.agent.destroy();
     this.agent = null;
     this.stopKeepAlive();
-    if (notifyCoordinator) sendToBackground({ type: 'STOP_SYNC' }).catch(() => {});
+    if (notifyCoordinator) notifyBackground({ type: 'STOP_SYNC' });
   }
 
-  private activate(controllers: VideoController[]): Replies['SYNC_ACTIVATE'] | FailureReply {
+  private activate(controllers: SyncedController[]): Replies['SYNC_ACTIVATE'] | FailureReply {
     this.deactivate(false);
     const controller = primaryMedia(
       controllers.filter(({ media }) => media.isConnected && media.readyState >= HTMLMediaElement.HAVE_METADATA),
     );
     if (!controller) return { success: false, error: 'This tab has no media.' };
     this.agent = new SyncAgent(controller, event => {
-      // Unreachable background, e.g. after an update: nothing to report to.
-      sendToBackground({ type: 'SYNC_EVENT', payload: event }).catch(() => {});
+      notifyBackground({ type: 'SYNC_EVENT', payload: event });
     });
     this.startKeepAlive();
     return { success: true, ...this.agent.getPosition(), playbackRate: controller.intendedSpeed };

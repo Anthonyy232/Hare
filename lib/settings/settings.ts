@@ -1,7 +1,8 @@
 import { storage } from '#imports';
-import { isHarePage, matchesDomain, normalizeHost } from '../hostname';
+import { isHarePage } from '../hostname';
 import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from '../keybinds/key-actions';
 import { clamp } from '../math';
+import { includeSite, validateBlacklist } from './blacklist';
 import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KEY, type Settings } from './schema';
 
 // chrome.storage.sync's per-item quota.
@@ -26,10 +27,12 @@ function normalizeKeyBindings(value: unknown): KeyBinding[] {
     }
   }
 
+  const savedKeys = new Set([...stored.values()].map(binding => binding.key));
   const usedKeys = new Set<string>();
   return DEFAULT_SETTINGS.keyBindings.map(defaultBinding => {
-    const { action, key, value, force } = stored.get(defaultBinding.action) ?? defaultBinding;
-    const uniqueKey = usedKeys.has(key) ? '' : key;
+    const saved = stored.get(defaultBinding.action);
+    const { action, key, value, force } = saved ?? defaultBinding;
+    const uniqueKey = usedKeys.has(key) || (!saved && savedKeys.has(key)) ? '' : key;
     if (uniqueKey) usedKeys.add(uniqueKey);
     return { action, key: uniqueKey, value: clampBindingValue(action, value), force };
   });
@@ -73,62 +76,6 @@ export function watchSettings(callback: (settings: Settings) => void): () => voi
   return settingsStorage.watch(stored => callback(normalizeSettings(stored)));
 }
 
-export function resetSettings(): Promise<Settings> {
-  return saveSettings(DEFAULT_SETTINGS);
-}
-
-type Rule = { type: 'regex'; pattern: RegExp } | { type: 'domain'; pattern: string };
-
-function parseRule(line: string): Rule {
-  if (line.startsWith('/') && line.endsWith('/')) {
-    return { type: 'regex', pattern: new RegExp(line.slice(1, -1), 'i') };
-  }
-  if (line.startsWith('/')) throw new Error('Regular expressions must end with /');
-  const normalized = line.replace(/^\*\./, '');
-  const url = new URL(normalized.includes('://') ? normalized : `https://${normalized}`);
-  if (
-    !['http:', 'https:'].includes(url.protocol) ||
-    !url.hostname ||
-    url.username ||
-    url.password ||
-    /[\s*]/.test(normalized)
-  )
-    throw new Error('Invalid domain');
-  return { type: 'domain', pattern: normalizeHost(url.hostname) };
-}
-
-function parseBlacklist(blacklist: string): Array<{ line: string; rule: Rule | null }> {
-  return blacklist.split('\n').map(line => {
-    try {
-      return { line, rule: line.trim() ? parseRule(line.trim()) : null };
-    } catch {
-      return { line, rule: null };
-    }
-  });
-}
-
-export function validateBlacklist(blacklist: string): string[] {
-  return parseBlacklist(blacklist).flatMap(({ line, rule }, index) =>
-    line.trim() && !rule ? [`Line ${index + 1}: enter a valid domain, URL, or /regular expression/.`] : [],
-  );
-}
-
-export function isBlacklisted(blacklist: string, hostname: string): boolean {
-  return parseBlacklist(blacklist).some(
-    ({ rule }) =>
-      rule !== null && (rule.type === 'regex' ? rule.pattern.test(hostname) : matchesDomain(hostname, rule.pattern)),
-  );
-}
-
-export function includeSite(blacklist: string, hostname: string): string | null {
-  const host = normalizeHost(hostname);
-  const remaining = parseBlacklist(blacklist)
-    .filter(({ rule }) => rule?.type !== 'domain' || rule.pattern !== host)
-    .map(({ line }) => line)
-    .join('\n');
-  return isBlacklisted(remaining, hostname) ? null : remaining;
-}
-
 export type SiteAction = 'enable' | 'include' | 'settings';
 
 const BROADER_RULE =
@@ -147,8 +94,9 @@ export function siteBlock(
       action: null,
     };
   const { hostname } = new URL(url);
-  if (!isBlacklisted(settings.blacklist, hostname)) return null;
-  return includeSite(settings.blacklist, hostname) === null
+  const remaining = includeSite(settings.blacklist, hostname);
+  if (remaining === settings.blacklist) return null;
+  return remaining === null
     ? { reason: 'This site is excluded', hint: BROADER_RULE, action: 'settings' }
     : {
         reason: 'This site is excluded',

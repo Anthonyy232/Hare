@@ -13,14 +13,15 @@
   let { speed, mixedSpeeds, compact, disabled, onSpeedChange }: Props = $props();
   let root: HTMLDivElement;
   let draft = $state('');
-  let editing = $state(false);
+  let editing = $state<'focused' | 'changed' | null>(null);
   $effect(() => { if (!editing) draft = speed.toFixed(2); });
 
-  function commit() {
-    if (!editing) return;
-    editing = false;
+  function commit(explicit = false) {
+    if (!editing && !explicit) return;
+    const applyToAll = mixedSpeeds && (explicit || editing === 'changed');
+    editing = null;
     const value = draft.trim() ? Number(draft) : NaN;
-    if (Number.isFinite(value) && !sameSpeed(value, speed)) onSpeedChange(value);
+    if (Number.isFinite(value) && (applyToAll || !sameSpeed(value, speed))) onSpeedChange(value);
   }
 
   function buttonWillReplaceDraft(nextFocus: EventTarget | null): boolean {
@@ -65,15 +66,15 @@
     max={SPEED.MAX}
     step="0.01"
     {disabled}
-    oninput={(event) => { editing = true; draft = event.currentTarget.value; }}
-    onfocus={() => { editing = true; }}
+    oninput={(event) => { editing = 'changed'; draft = event.currentTarget.value; }}
+    onfocus={() => { editing = 'focused'; }}
     onblur={(event) => {
-      if (buttonWillReplaceDraft(event.relatedTarget)) editing = false;
+      if (buttonWillReplaceDraft(event.relatedTarget)) editing = null;
       else commit();
     }}
     onkeydown={(event) => {
-      if (event.key === 'Enter') { event.preventDefault(); commit(); }
-      if (event.key === 'Escape') { editing = false; event.currentTarget.blur(); }
+      if (event.key === 'Enter') { event.preventDefault(); commit(true); }
+      if (event.key === 'Escape') { editing = null; event.currentTarget.blur(); }
     }}
     aria-label="Playback speed"
   />

@@ -93,10 +93,12 @@ export class MediaRegistry {
       media.addEventListener(
         type,
         () => {
-          this.onSourceInvalidated(media);
-          if (media.isConnected && !playsMediaStream(media)) return;
-          this.remove(media);
-          this.consider(media);
+          if (media.isConnected && !playsMediaStream(media)) {
+            this.onSourceInvalidated(media);
+          } else {
+            this.remove(media);
+            this.consider(media);
+          }
         },
         { signal: listeners.signal },
       );

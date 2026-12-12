@@ -4,14 +4,9 @@
   import BlacklistEditor from '../../components/BlacklistEditor.svelte';
   import ControllerPreview from '../../components/ControllerPreview.svelte';
   import KeybindEditor from '../../components/KeybindEditor.svelte';
-  import { BUTTON_SIZE_RANGE, OPACITY_RANGE, type Settings } from '../../lib/settings/schema';
-  import {
-    loadSettings,
-    resetSettings,
-    saveSettings,
-    validateBlacklist,
-    watchSettings,
-  } from '../../lib/settings/settings';
+  import { validateBlacklist } from '../../lib/settings/blacklist';
+  import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, type Settings } from '../../lib/settings/schema';
+  import { loadSettings, saveSettings, watchSettings } from '../../lib/settings/settings';
 
   const SAVE_FEEDBACK_MS = 2000;
   let settings: Settings | null = $state(null);
@@ -32,44 +27,34 @@
     saveFeedbackTimeout = setTimeout(() => { saved = false; }, SAVE_FEEDBACK_MS);
   }
 
+  function acceptSettings(value: Settings) {
+    settings = value;
+    savedSnapshot = JSON.stringify(value);
+    conflictWarning = false;
+  }
+
   async function load() {
     loading = true;
     error = null;
     try {
-      const value = await loadSettings();
-      settings = value;
-      savedSnapshot = JSON.stringify(value);
-      conflictWarning = false;
+      acceptSettings(await loadSettings());
     } catch { error = 'Could not load your settings. Try again before making changes.'; }
     finally { loading = false; }
   }
 
-  async function save() {
+  async function save(action: 'save' | 'reset') {
     if (!settings) return;
+    if (action === 'reset' && !confirm('Reset all settings to defaults?')) return;
     saving = true;
     error = null;
     try {
-      const snapshot = await saveSettings(settings);
-      savedSnapshot = JSON.stringify(snapshot);
-      settings = snapshot;
-      conflictWarning = false;
+      acceptSettings(await saveSettings(action === 'reset' ? DEFAULT_SETTINGS : settings));
       showSavedFeedback();
-    } catch (e) { error = e instanceof Error ? e.message : 'Could not save. Your changes are still here; try again.'; }
-    finally { saving = false; }
-  }
-
-  async function reset() {
-    if (confirm('Reset all settings to defaults?')) {
-      saving = true;
-      error = null;
-      try {
-        settings = await resetSettings();
-        savedSnapshot = JSON.stringify(settings);
-        conflictWarning = false;
-        showSavedFeedback();
-      } catch { error = 'Could not reset settings. Your previous settings are preserved.'; }
-      finally { saving = false; }
-    }
+    } catch (e) {
+      error = action === 'reset'
+        ? 'Could not reset settings. Your previous settings are preserved.'
+        : e instanceof Error ? e.message : 'Could not save. Your changes are still here; try again.';
+    } finally { saving = false; }
   }
 
   function updateSettings(patch: Partial<Settings>) {
@@ -85,8 +70,7 @@
       if (hasUnsavedChanges) {
         conflictWarning = true;
       } else {
-        settings = newSettings;
-        savedSnapshot = JSON.stringify(newSettings);
+        acceptSettings(newSettings);
       }
     });
   });
@@ -230,10 +214,10 @@
       <div class="actions">
         {#if error}<p class="save-error" role="alert">{error}</p>{/if}
         <span class="save-status" role="status">{saving ? 'Saving…' : hasUnsavedChanges ? 'Unsaved changes' : saved ? 'Settings saved' : 'All changes saved'}</span>
-        <button class="btn secondary" onclick={reset} disabled={saving}>
+        <button class="btn secondary" onclick={() => save('reset')} disabled={saving}>
           Reset to defaults
         </button>
-        <button class="btn primary" onclick={save} disabled={saving || !hasUnsavedChanges || validationErrors.length > 0}>
+        <button class="btn primary" onclick={() => save('save')} disabled={saving || !hasUnsavedChanges || validationErrors.length > 0}>
           Save settings
         </button>
       </div>

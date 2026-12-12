@@ -9,34 +9,37 @@ interface ActionDefinition {
   value: { label: string; unit: string; min: number; max: number } | null;
 }
 
+const speedStep = { label: 'Speed step', unit: '×', min: 0.01, max: SPEED.MAX };
+const timeStep = { label: 'Time step', unit: 'sec', min: 0.01, max: 86400 };
+
 export const ACTIONS = {
   slower: {
     label: 'Decrease speed',
     defaultKey: 'KeyS',
     defaultValue: SPEED.STEP,
     repeat: true,
-    value: { label: 'Speed step', unit: '×', min: 0.01, max: SPEED.MAX },
+    value: speedStep,
   },
   faster: {
     label: 'Increase speed',
     defaultKey: 'KeyD',
     defaultValue: SPEED.STEP,
     repeat: true,
-    value: { label: 'Speed step', unit: '×', min: 0.01, max: SPEED.MAX },
+    value: speedStep,
   },
   rewind: {
     label: 'Rewind',
     defaultKey: 'KeyZ',
     defaultValue: 10,
     repeat: true,
-    value: { label: 'Time step', unit: 'sec', min: 0.01, max: 86400 },
+    value: timeStep,
   },
   advance: {
     label: 'Advance',
     defaultKey: 'KeyX',
     defaultValue: 10,
     repeat: true,
-    value: { label: 'Time step', unit: 'sec', min: 0.01, max: 86400 },
+    value: timeStep,
   },
   reset: {
     label: 'Reset speed',

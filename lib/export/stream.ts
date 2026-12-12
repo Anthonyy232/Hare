@@ -13,7 +13,7 @@ export function describeStream(media: HTMLMediaElement): StreamInfo {
   return {
     src: /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null,
     page: location.href,
-    encrypted: media.mediaKeys !== null,
+    encrypted: media.mediaKeys != null,
     time: Number.isFinite(media.duration) ? safeMedia.getCurrentTime(media) : 0,
     manifests: performance
       .getEntriesByType('resource')

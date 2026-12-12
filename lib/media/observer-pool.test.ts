@@ -38,6 +38,23 @@ describe('ObserverPool', () => {
     expect(found).toEqual([video, survivor]);
   });
 
+  it('does not reattach a removed shadow host during the same mutation batch', async () => {
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    document.body.append(host);
+    const removed = vi.fn();
+    pool = new ObserverPool(vi.fn(), removed);
+    pool.scan();
+    host.append('change');
+    host.remove();
+    await flush();
+    expect(removed).toHaveBeenCalledOnce();
+    root.append('detached');
+    root.replaceChildren();
+    await flush();
+    expect(removed).toHaveBeenCalledOnce();
+  });
+
   it('does not report media added and removed before the batch flushes', async () => {
     const found: HTMLMediaElement[] = [];
     pool = new ObserverPool(

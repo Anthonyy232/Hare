@@ -1,13 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type Browser, browser } from 'wxt/browser';
-import type { VideoController } from '../media/controller';
+import type { SyncedController } from './agent';
 import { SyncEndpoint } from './endpoint';
 import { KEEPALIVE_PORT } from './types';
 
-// Happy DOM omits these native HTMLMediaElement constants.
-Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 });
-
-function createController(readyState: number, intendedSpeed = 1): VideoController {
+function createController(readyState: number, intendedSpeed = 1): SyncedController {
   const media = document.createElement('video');
   document.body.append(media);
   Object.defineProperty(media, 'readyState', { value: readyState });
@@ -19,7 +16,7 @@ function createController(readyState: number, intendedSpeed = 1): VideoControlle
       media.playbackRate = rate;
     },
     setIntendedSpeedListener: () => {},
-  } as unknown as VideoController;
+  };
 }
 
 function createPort() {
@@ -64,7 +61,7 @@ describe('SyncEndpoint', () => {
   });
 
   it.each([
-    ['detached', (controller: VideoController) => controller.media.remove(), HTMLMediaElement.HAVE_FUTURE_DATA],
+    ['detached', (controller: SyncedController) => controller.media.remove(), HTMLMediaElement.HAVE_FUTURE_DATA],
     ['not ready', () => {}, HTMLMediaElement.HAVE_METADATA - 1],
   ])('fails to activate with only %s media', async (_, prepare, readyState) => {
     const controller = createController(readyState);

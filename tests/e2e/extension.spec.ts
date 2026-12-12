@@ -168,6 +168,20 @@ async function openInPlayer(popup: Page): Promise<string> {
   return popup.evaluate(() => (globalThis as any).playlist);
 }
 
+test('popup recovers when the downloads permission request fails', async ({ extension }) => {
+  const page = await openVideo(extension.context);
+  const popup = await openUI(extension, 'popup', page);
+  await popup.evaluate(() => {
+    (globalThis as any).browser.permissions.request = async () => {
+      throw new Error('Permission unavailable');
+    };
+  });
+  const open = popup.getByRole('button', { name: 'Open in video player' });
+  await open.click();
+  await expect(popup.getByRole('alert')).toHaveText('Permission unavailable');
+  await expect(open).toBeEnabled();
+});
+
 test('popup opens the master playlist loaded by a player worker in the default player', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls=worker`);
@@ -257,6 +271,30 @@ test('speed presets reflect actual rates and take precedence over an unfinished 
     .poll(() => video.locator('video').evaluateAll(videos => videos.map(v => (v as HTMLVideoElement).playbackRate)))
     .toEqual([1.5, 1.5]);
   await expect(preset).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('submitting the displayed speed applies it to other players only on commit', async ({ extension }) => {
+  const page = await openVideo(extension.context);
+  await page.evaluate(() => {
+    const second = document.createElement('video');
+    second.playbackRate = 1.5;
+    document.body.append(second);
+  });
+  const popup = await openUI(extension, 'popup', page);
+  const input = popup.getByRole('spinbutton', { name: 'Playback speed' });
+  await expect(popup.getByText(/Media have different speeds/)).toBeVisible();
+  const secondRate = () =>
+    page
+      .locator('video')
+      .last()
+      .evaluate((v: HTMLVideoElement) => v.playbackRate);
+  await input.focus();
+  await input.blur();
+  await expect(input).toHaveValue('1.00');
+  expect(await secondRate()).toBe(1.5);
+  await input.press('Enter');
+  await expect.poll(secondRate).toBe(1);
+  await expect(popup.getByText(/Media have different speeds/)).toHaveCount(0);
 });
 
 test('appearance preview follows drafts and shortcut controls fit narrow settings windows', async ({
@@ -576,6 +614,28 @@ test('controller stays visible in a fullscreen player and restores its mount', a
   await page.screenshot({ path: testInfo.outputPath('controller-fullscreen.png') });
   await page.evaluate(() => document.exitFullscreen());
   await expect(page.locator('.hare-speed')).toBeVisible();
+});
+
+test('a failed refresh clears the unavailable sync pair', async ({ extension }) => {
+  const a = await openVideo(extension.context, '?a');
+  await openVideo(extension.context, '?b');
+  const popup = await openUI(extension, 'popup', a);
+  await popup.getByRole('button', { name: 'Sync mode' }).click();
+  const candidates = popup.locator('.candidate');
+  await candidates.nth(0).click();
+  await candidates.nth(1).click();
+  const start = popup.getByRole('button', { name: 'Start sync', exact: true });
+  await expect(start).toBeEnabled();
+  await popup.evaluate(() => {
+    const runtime = (globalThis as any).browser.runtime;
+    const send = runtime.sendMessage.bind(runtime);
+    runtime.sendMessage = (message: { type: string }) =>
+      message.type === 'GET_SYNC_CANDIDATES' ? Promise.reject(new Error('offline')) : send(message);
+  });
+  await popup.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(popup.getByRole('alert')).toContainText('Could not find tabs');
+  await expect(candidates).toHaveCount(0);
+  await expect(start).toBeDisabled();
 });
 
 test('failed sync startup stays in setup with an actionable error', async ({ extension }) => {

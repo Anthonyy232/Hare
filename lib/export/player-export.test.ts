@@ -63,10 +63,11 @@ describe('export to desktop player', () => {
   });
 
   it.each([
-    ['a recorded manifest when the page plays from a blob', false, 'https://media.test/master.m3u8'],
-    ['the page itself for protected media', true, 'https://site.test/watch'],
-  ])('opens %s', async (_, encrypted, url) => {
-    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ ...media, src: null, encrypted } as never);
+    ['a recorded manifest when the page plays from a blob', null, false, 'https://media.test/master.m3u8'],
+    ['the page itself for protected media', null, true, media.page],
+    ['the page even when protected media has a direct URL', media.src, true, media.page],
+  ])('opens %s', async (_, src, encrypted, url) => {
+    vi.mocked(browser.tabs.sendMessage).mockResolvedValue({ ...media, src, encrypted } as never);
     const findManifest = vi
       .spyOn(browser.runtime, 'sendMessage')
       .mockResolvedValue({ url: 'https://media.test/master.m3u8' } as never);

@@ -18,8 +18,8 @@ export class ObserverPool {
     this.report(document);
   }
 
-  private attach(root: Document | ShadowRoot): void {
-    if (this.observers.has(root)) return;
+  private attach(root: Document | ShadowRoot): boolean {
+    if (!root.isConnected || this.observers.has(root)) return false;
     const observer = new MutationObserver(mutations => {
       this.pendingMutations.push(...mutations);
       if (this.flushId !== null) return;
@@ -27,12 +27,11 @@ export class ObserverPool {
     });
     observer.observe(root, { childList: true, subtree: true });
     this.observers.set(root, observer);
+    return true;
   }
 
   private report(root: Node): void {
-    for (const media of scanMediaTree(root, this.includeAudio, shadow => {
-      if (shadow.host.isConnected) this.attach(shadow);
-    })) {
+    for (const media of scanMediaTree(root, this.includeAudio, shadow => this.attach(shadow))) {
       if (media.isConnected) this.onMediaFound(media);
     }
   }
@@ -54,10 +53,7 @@ export class ObserverPool {
       // attachShadow itself has no mutation record; a later host mutation can reveal it.
       if (mutation.target instanceof Element) {
         const shadow = getShadowRoot(mutation.target);
-        if (shadow && !this.observers.has(shadow)) {
-          this.attach(shadow);
-          this.report(shadow);
-        }
+        if (shadow && this.attach(shadow)) this.report(shadow);
       }
       for (const node of mutation.addedNodes) this.report(node);
     }

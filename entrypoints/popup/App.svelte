@@ -4,7 +4,8 @@
   import logo from '../../assets/logo.svg';
   import SpeedControl from '../../components/SpeedControl.svelte';
   import SyncMode from '../../components/SyncMode.svelte';
-  import { exportToPlayer } from '../../lib/export/player-export';
+  import { pollStatus } from '../../components/status-poll';
+  import { exportToPlayer, PLAYLIST_FILE_NAME } from '../../lib/export/player-export';
   import { siteLabelFor } from '../../lib/hostname';
   import { allowSite, loadSettings, type SiteAction, siteBlock } from '../../lib/settings/settings';
   import { clampSpeed, sameSpeed } from '../../lib/speed';
@@ -15,7 +16,7 @@
   let loading = $state(true);
   let busy = $state(false);
   let syncExpanded = $state(false);
-  let statusRequest: Promise<void> | null = null;
+  const poll = pollStatus(refreshStatus, () => busy || tabId === null);
   let error: string | null = $state(null);
   let hint = $state('');
   let toast: { message: string; error: boolean } | null = $state(null);
@@ -29,11 +30,6 @@
     clearTimeout(toastTimeout);
     toast = { message, error };
     toastTimeout = setTimeout(() => { toast = null; }, TOAST_MS);
-  }
-
-  function loadStatus(): Promise<void> {
-    statusRequest ??= refreshStatus().finally(() => { statusRequest = null; });
-    return statusRequest;
   }
 
   async function refreshStatus() {
@@ -73,11 +69,11 @@
     const speed = clampSpeed(requested);
     busy = true;
     try {
-      await statusRequest;
+      await poll.pending;
       if (!await setTabSpeed(tabId, speed)) {
         showToast('Some media could not be updated. Reload the tab and try again.');
       }
-      await loadStatus();
+      await poll.load();
       if (status && (status.mixedSpeeds || !sameSpeed(status.currentSpeed, speed))) {
         showToast('This player limited or blocked the requested speed.');
       }
@@ -88,11 +84,11 @@
 
   async function openInPlayer() {
     if (busy || tabId == null) return;
-    // Requested on first use, while the click still counts as a user gesture.
-    if (!await browser.permissions.request({ permissions: ['downloads', 'downloads.open'] })) return;
     busy = true;
     try {
-      if (await exportToPlayer(tabId) === 'saved') showToast('Saved hare.m3u to Downloads. Open it to play.', false);
+      // Requested on first use, while the click still counts as a user gesture.
+      if (!await browser.permissions.request({ permissions: ['downloads', 'downloads.open'] })) return;
+      if (await exportToPlayer(tabId) === 'saved') showToast(`Saved ${PLAYLIST_FILE_NAME} to Downloads. Open it to play.`, false);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not open the video.');
     } finally { busy = false; }
@@ -101,19 +97,20 @@
 
   async function changeSiteAccess() {
     const action = siteAction;
+    if (!action || tabId === null) return;
     const actionUrl = tabUrl;
     if (action === 'settings') { openOptions(); return; }
     busy = true;
     try {
-      await statusRequest;
-      if (action === 'include' && (await browser.tabs.get(tabId!)).url !== actionUrl) {
+      await poll.pending;
+      if (action === 'include' && (await browser.tabs.get(tabId)).url !== actionUrl) {
         throw new Error('The tab navigated. Try again on the new page.');
       }
-      await allowSite(action!, actionUrl);
+      await allowSite(action, actionUrl);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not save site settings. Try again.');
     } finally {
-      await loadStatus();
+      await poll.load();
       busy = false;
     }
   }
@@ -123,11 +120,9 @@
       try {
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         tabId = tab?.id ?? null;
-        await loadStatus();
+        await poll.load();
       } catch { error = 'Could not find the active tab'; loading = false; }
     })();
-    const interval = setInterval(() => { if (!busy) void loadStatus(); }, 1500);
-    return () => clearInterval(interval);
   });
 </script>
 <div class="popup">
@@ -151,7 +146,7 @@
       <p class="notice">{error}</p>
       <p class="hint">{hint}</p>
       {#if !siteAction}
-        <button class="btn primary" disabled={busy} onclick={loadStatus}>Try again</button>
+        <button class="btn primary" disabled={busy} onclick={poll.load}>Try again</button>
       {/if}
     {:else if status}
       {#if !syncExpanded}

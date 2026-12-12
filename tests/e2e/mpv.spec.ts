@@ -1,6 +1,21 @@
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
-import { expect, openUI, openVideo, paused, play, rate, rpc, seek, tabId, test, time } from './fixtures/extension';
+import { PLAYLIST_FILE_NAME } from '../../lib/export/player-export';
+import {
+  expect,
+  fixture,
+  openUI,
+  openVideo,
+  paused,
+  play,
+  rate,
+  rpc,
+  seek,
+  tabId,
+  test,
+  time,
+} from './fixtures/extension';
 
 const mpvInstalled = spawnSync('mpv', ['--version']).status === 0;
 const pipe = process.platform === 'win32' ? '\\\\.\\pipe\\hare-e2e-mpv' : '/tmp/hare-e2e-mpv.sock';
@@ -48,6 +63,18 @@ test.describe('mpv', () => {
     // On Windows 'mpv' is a console wrapper around mpv.exe, so end the whole tree.
     if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(player.pid), '/t', '/f']);
     else player.kill();
+  });
+
+  test('opens original and numbered Hare playlists at the exported position', async () => {
+    for (const [filename, start] of [
+      [PLAYLIST_FILE_NAME, 12],
+      [PLAYLIST_FILE_NAME.replace('.m3u', ' (1).m3u'), 24],
+    ] as const) {
+      const playlist = test.info().outputPath(filename);
+      await writeFile(playlist, `#EXTM3U\n#EXTVLCOPT:start-time=${start}\n${new URL('/media.wav', fixture)}\n`);
+      await mpvCommand('loadlist', playlist, 'replace');
+      await expect.poll(async () => (await mpvState())?.time).toBeCloseTo(start, 1);
+    }
   });
 
   test('syncs a tab with mpv both ways and ends when mpv changes files', async ({ extension }) => {

@@ -1,18 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { KeyBinding } from '../keybinds/key-actions';
+import { includeSite, isBlacklisted, validateBlacklist } from './blacklist';
 import { DEFAULT_SETTINGS } from './schema';
-import {
-  allowSite,
-  includeSite,
-  isBlacklisted,
-  loadSettings,
-  normalizeSettings,
-  saveSettings,
-  siteBlock,
-  validateBlacklist,
-  watchSettings,
-} from './settings';
+import { allowSite, loadSettings, normalizeSettings, saveSettings, siteBlock, watchSettings } from './settings';
 
 const normalizeKeyBindings = (keyBindings: unknown): KeyBinding[] => normalizeSettings({ keyBindings }).keyBindings;
 
@@ -30,6 +21,12 @@ describe('stored key bindings', () => {
     expect(bindings.find(binding => binding.action === 'slower')).toEqual(
       DEFAULT_SETTINGS.keyBindings.find(binding => binding.action === 'slower'),
     );
+  });
+
+  it('keeps a saved shortcut when a missing action would default to the same key', () => {
+    const bindings = normalizeKeyBindings([{ action: 'faster', key: 'KeyS', value: 0.25, force: true }]);
+    expect(bindings.find(binding => binding.action === 'faster')?.key).toBe('KeyS');
+    expect(bindings.find(binding => binding.action === 'slower')?.key).toBe('');
   });
 
   it('ignores unknown actions and invalid values', () => {

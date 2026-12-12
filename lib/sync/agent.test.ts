@@ -22,9 +22,6 @@ import { clampSpeed } from '../speed';
 import { SyncAgent, type SyncedController } from './agent';
 import type { SyncEventPayload } from './types';
 
-// Happy DOM omits these native HTMLMediaElement constants.
-Object.assign(HTMLMediaElement, { HAVE_CURRENT_DATA: 2, HAVE_FUTURE_DATA: 3, HAVE_ENOUGH_DATA: 4 });
-
 type MockVideo = HTMLVideoElement & { setPaused(paused: boolean): void };
 
 function createMockVideo(currentTime = 0, paused = true): MockVideo {

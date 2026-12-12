@@ -88,6 +88,7 @@ describe('media lifecycle', () => {
 
     video.srcObject = new MediaStream();
     video.dispatchEvent(new Event('loadstart'));
+    expect(invalidated).toHaveBeenCalledExactlyOnceWith(video);
     expect(controlled()).toEqual([]);
     expect(document.querySelector('hare-controller')).toBeNull();
 

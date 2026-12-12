@@ -11,8 +11,9 @@ import { listenForShortcuts } from './media/shortcuts';
 import { getSiteHandler } from './media/site-handlers';
 import type { HareMessage, Reply } from './messages';
 import { failureReply, sendToBackground, withTimeout } from './messaging';
+import { isBlacklisted } from './settings/blacklist';
 import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
-import { isBlacklisted, loadSettings, watchSettings } from './settings/settings';
+import { loadSettings, watchSettings } from './settings/settings';
 import { SyncEndpoint } from './sync/endpoint';
 
 export async function startPageSession(ctx: ContentScriptContext): Promise<void> {
@@ -36,8 +37,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
       settings.enabled &&
       !inBackForwardCache &&
       !cleanedUp &&
-      !isBlacklisted(settings.blacklist, location.hostname) &&
-      !isBlacklisted(settings.blacklist, pageHostname);
+      !isBlacklisted(settings.blacklist, location.hostname, pageHostname);
     if (running && !shouldRun) {
       running.stopInput();
       sync.deactivate(true);
@@ -84,8 +84,11 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         return { speeds: rescannedControllers().map(controller => controller.speed) };
       case 'SET_SPEED': {
         const targets = connectedControllers();
-        for (const controller of targets) controller.setSpeed(message.payload);
-        return { success: targets.length > 0 };
+        let success = targets.length > 0;
+        for (const controller of targets) {
+          if (!controller.setSpeed(message.payload)) success = false;
+        }
+        return { success };
       }
       case 'GET_STREAM': {
         const media = primaryMedia(connectedControllers())?.media;

@@ -12,11 +12,21 @@ describe('describeStream', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('starts live streams from the beginning', () => {
-    expect(describeStream(media({ duration: Infinity, currentTime: 40 })).time).toBe(0);
+    const live = media({ duration: Infinity });
+    live.currentTime = 40;
+    expect(describeStream(live).time).toBe(0);
   });
 
   it('reads the position past a site override of currentTime', () => {
-    expect(describeStream(media({ duration: 60, currentTime: 40 })).time).toBe(0);
+    const video = media({ duration: 60 });
+    video.currentTime = 12;
+    Object.defineProperty(video, 'currentTime', { value: 40 });
+    expect(describeStream(video).time).toBe(12);
+  });
+
+  it('does not mark streams as encrypted when the browser omits mediaKeys', () => {
+    expect(describeStream(media({ mediaKeys: undefined })).encrypted).toBe(false);
+    expect(describeStream(media({ mediaKeys: {} })).encrypted).toBe(true);
   });
 
   it('hands over only http and file sources', () => {

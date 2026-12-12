@@ -4,6 +4,7 @@ import type { Replies, Reply } from '../messages';
 import type { PlayerMessage } from './commands';
 import type { SyncTransport } from './transport';
 import {
+  DEFAULT_NUDGE_STEP,
   IN_SYNC_SECONDS,
   MPV_TAB_ID,
   NUDGE_STEPS,
@@ -18,7 +19,6 @@ import {
 // Session storage survives worker restarts but is cleared on browser exit and extension reload/update,
 // so it only ever holds this build's session shape.
 const STORAGE_KEY = 'syncSession';
-const DEFAULT_NUDGE_STEP = 0.1;
 const DRIFT_CHECK_INTERVAL_MS = 2000;
 const RATE_ADJUST_THRESHOLD_SECONDS = 0.15;
 const RATE_ADJUST_FACTOR = 0.02;
@@ -208,9 +208,11 @@ export class SyncCoordinator {
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
       };
-      const attempts = [activate(tabIdA), activate(tabIdB)] as const;
-      await Promise.allSettled(attempts);
-      const [a, b] = await Promise.all(attempts);
+      const [first, second] = await Promise.allSettled([activate(tabIdA), activate(tabIdB)]);
+      if (first.status === 'rejected') throw first.reason;
+      if (second.status === 'rejected') throw second.reason;
+      const a = first.value;
+      const b = second.value;
       ensureCurrent();
       if (!Number.isFinite(a.currentTime) || !Number.isFinite(b.currentTime)) {
         throw new Error('A selected player has no valid position. Reload it and try again.');

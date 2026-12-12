@@ -5,14 +5,15 @@
   import { sendToBackground } from '../lib/messaging';
   import { formatStep, offsetLabel } from '../lib/sync/format';
   import { MPV_TAB_ID, NUDGE_STEPS, type SyncCandidate, type SyncStatusResponse } from '../lib/sync/types';
+  import { pollStatus } from './status-poll';
 
   let { onExpandedChange }: { onExpandedChange: (expanded: boolean) => void } = $props();
 
   let syncStatus: SyncStatusResponse | null = $state(null);
   let candidates: SyncCandidate[] = $state([]);
   let selectedTabs: number[] = $state([]);
-  let loading = $state(false);
-  let starting = $state(false);
+  let operation = $state<'scan' | 'start' | 'update' | null>(null);
+  const loading = $derived(operation !== null);
   let showSetup = $state(false);
   let error: string | null = $state(null);
   let brokenIcons: number[] = $state([]);
@@ -46,34 +47,26 @@
     }
   }
 
-  let statusRequest: Promise<void> | null = null;
-
-  function loadSyncStatus(): Promise<void> {
-    statusRequest ??= refreshSyncStatus().finally(() => { statusRequest = null; });
-    return statusRequest;
-  }
+  const poll = pollStatus(refreshSyncStatus, () => loading);
 
   async function refreshSyncStatus() {
-    try {
-      const reply = await sendToBackground({ type: 'GET_SYNC_STATUS' });
-      if (!('error' in reply)) syncStatus = reply;
-    } catch {
-    }
+    const reply = await sendToBackground({ type: 'GET_SYNC_STATUS' }).catch(() => null);
+    if (reply && !('error' in reply)) syncStatus = reply;
   }
 
   async function loadCandidates() {
-    loading = true;
+    operation = 'scan';
     error = null;
     try {
       const reply = await sendToBackground({ type: 'GET_SYNC_CANDIDATES' });
       if ('error' in reply) throw new Error(reply.error);
       candidates = reply;
-      selectedTabs = selectedTabs.filter(id => candidates.some(candidate => candidate.tabId === id));
     } catch {
       error = 'Could not find tabs with media. Try again.';
       candidates = [];
     } finally {
-      loading = false;
+      selectedTabs = selectedTabs.filter(id => candidates.some(candidate => candidate.tabId === id));
+      operation = null;
     }
   }
 
@@ -86,7 +79,6 @@
   }
 
   async function startSync() {
-    starting = true;
     const started = await changeSync(
       { type: 'START_SYNC', payload: { tabIdA: selectedTabs[0], tabIdB: selectedTabs[1] } },
       'Could not start sync. Try again.',
@@ -95,26 +87,25 @@
       showSetup = false;
       selectedTabs = [];
     }
-    starting = false;
   }
 
   async function changeSync(
     message: Extract<HareMessage, { type: 'START_SYNC' | 'STOP_SYNC' | 'NUDGE_OFFSET' | 'SET_NUDGE_STEP' }>,
     failure = 'Could not update sync. Try again.',
   ): Promise<boolean> {
-    loading = true;
+    operation = message.type === 'START_SYNC' ? 'start' : 'update';
     error = null;
     try {
-      await statusRequest;
+      await poll.pending;
       const result = await sendToBackground(message);
       if (!result.success) throw new Error(result.error || failure);
       if (message.type === 'STOP_SYNC') syncStatus = null;
-      await loadSyncStatus();
+      await poll.load();
       return true;
     } catch (e) {
       error = e instanceof Error ? e.message : failure;
       return false;
-    } finally { loading = false; }
+    } finally { operation = null; }
   }
 
   async function changeNudgeStep(select: HTMLSelectElement) {
@@ -133,11 +124,7 @@
     error = null;
   }
 
-  onMount(() => {
-    void loadSyncStatus();
-    const timer = setInterval(() => { if (!loading) void loadSyncStatus(); }, 1500);
-    return () => clearInterval(timer);
-  });
+  onMount(() => { void poll.load(); });
 </script>
 
 <section class="sync-section" aria-label="Sync mode">
@@ -209,7 +196,7 @@
       <p class="setup-hint">Cue each video to the moment you want to pair. A sets the playback speed; B keeps its starting offset.</p>
 
       {#if loading}
-        <div class="sync-loading" role="status">{starting ? 'Starting sync…' : 'Scanning tabs…'}</div>
+        <div class="sync-loading" role="status">{operation === 'start' ? 'Starting sync…' : 'Scanning tabs…'}</div>
       {:else}
         <div class="selection-status">
           <span role="status">{selectedTabs.length} of 2 selected</span>

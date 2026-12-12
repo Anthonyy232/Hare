@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ContentScriptContext } from '#imports';
+import { safeMedia } from './media/safe-media';
 import { startPageSession } from './page-session';
 import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
 import { saveSettings } from './settings/settings';
@@ -39,6 +40,19 @@ afterEach(() => {
 });
 
 describe('boot', () => {
+  it('reports a rejected speed and still updates the other players', async () => {
+    document.body.append(document.createElement('video'));
+    await boot('localhost');
+    vi.spyOn(safeMedia, 'setPlaybackRate').mockImplementationOnce(() => {
+      throw new Error('Unsupported speed');
+    });
+    const reply = await new Promise(
+      resolve => void fakeBrowser.runtime.onMessage.trigger({ type: 'SET_SPEED', payload: 2 }, {}, resolve),
+    );
+    expect(reply).toEqual({ success: false });
+    expect(await status()).toEqual({ speeds: [1, 2] });
+  });
+
   it('applies a settings change made while waiting for the page context', async () => {
     void startPageSession(ctx);
     await flush();

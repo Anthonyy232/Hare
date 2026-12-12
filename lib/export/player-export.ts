@@ -35,17 +35,20 @@ async function waitForDownload(id: number): Promise<void> {
   }
 }
 
+async function playerUrl(tabId: number, media: StreamInfo): Promise<string> {
+  // Desktop players cannot decrypt protected streams; site resolvers can still use the page URL.
+  if (media.encrypted) return media.page;
+  if (media.src) return media.src;
+  const found = await sendToBackground({ type: 'FIND_MANIFEST', payload: { tabId, manifests: media.manifests } });
+  return 'error' in found ? media.page : (found.url ?? media.page);
+}
+
 export async function exportToPlayer(tabId: number): Promise<'opened' | 'saved'> {
   const media = (await askEveryFrame(tabId, { type: 'GET_STREAM' }))
     .map(({ reply }) => reply)
     .find((reply): reply is StreamInfo => reply !== null && !('error' in reply));
   if (!media) throw new Error('This tab has no video that can play outside the browser.');
-  // Desktop players cannot decrypt protected streams; site resolvers can still use the page URL.
-  const found =
-    !media.src && !media.encrypted
-      ? await sendToBackground({ type: 'FIND_MANIFEST', payload: { tabId, manifests: media.manifests } })
-      : null;
-  const url = media.src ?? (found && !('error' in found) ? found.url : null) ?? media.page;
+  const url = await playerUrl(tabId, media);
   const { title = '' } = await browser.tabs.get(tabId);
   const file = URL.createObjectURL(
     new Blob([playlist(url, title, media.time, media.page)], { type: 'audio/x-mpegurl' }),

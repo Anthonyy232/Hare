@@ -342,7 +342,8 @@ export class VideoController implements PointerTarget {
     const placement = this.getPlacement();
     if (!placement) return;
     const { parent, insert } = placement;
-    if (!(parent instanceof ShadowRoot)) this.ensurePositioningContext(parent);
+    if (parent instanceof ShadowRoot) this.releasePositioningContext();
+    else this.ensurePositioningContext(parent);
     if (this.wrapper.parentNode !== parent) insert();
 
     this.resizeObserver.disconnect();

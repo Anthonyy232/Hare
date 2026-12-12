@@ -20,10 +20,9 @@ export function registerSyncListeners() {
 
   browser.runtime.onConnect.addListener(port => {
     if (port.name !== KEEPALIVE_PORT) return;
-    // The open port is what keeps the worker alive; its pings need no reply. Reading lastError
-    // marks a disconnect as handled so Chrome doesn't log it.
     port.onMessage.addListener(() => {});
     port.onDisconnect.addListener(() => {
+      // Reading lastError marks a disconnect as handled so Chrome doesn't log it.
       void browser.runtime.lastError;
     });
   });

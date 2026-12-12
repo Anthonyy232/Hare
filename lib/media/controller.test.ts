@@ -53,6 +53,20 @@ describe('controller', () => {
     expect(video.querySelector('hare-controller')).toBeNull();
     expect(video.parentElement!.querySelector('hare-controller')).not.toBeNull();
   });
+  it('restores the previous parent when the video moves directly into a shadow root', async () => {
+    controller.destroy();
+    const parent = video.parentElement!;
+    parent.style.position = 'static';
+    controller = mount(video);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = host.attachShadow({ mode: 'open' });
+    root.append(video);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(root.querySelector('hare-controller')).not.toBeNull();
+    expect(parent.style.position).toBe('static');
+  });
+
   it('stays put inside a shadow root that holds the media directly', async () => {
     controller.destroy();
     const host = document.createElement('div');
