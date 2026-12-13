@@ -60,6 +60,7 @@ export class SyncCoordinator {
   readonly ready: Promise<void>;
   private session: SyncSession | null = null;
   private revision = 0;
+  private playbackRevision = 0;
   private starting: Promise<void> | null = null;
   private teardownDone: Promise<void> = Promise.resolve();
   private driftCheckRunning = false;
@@ -95,7 +96,7 @@ export class SyncCoordinator {
     if (!this.session) throw new Error('The sync session has ended.');
     if (!Number.isFinite(delta)) throw new Error('Choose a valid offset.');
     this.session.bAheadOfASeconds += delta;
-    this.bump();
+    this.alignmentChanged();
     logger.debug('Offset nudged', { newOffset: this.session.bAheadOfASeconds });
     void this.realignB();
   }
@@ -141,24 +142,27 @@ export class SyncCoordinator {
 
     switch (event.action) {
       case 'pause':
-        session.bufferingSide = null;
-        this.clearBufferTimers();
-        this.bump();
+        this.playbackRevision++;
+        if (session.bufferingSide !== null) {
+          session.bufferingSide = null;
+          this.clearBufferTimers();
+          void this.persistSession();
+        }
         await this.sendTo(target, { type: 'SYNC_PAUSE', payload: { position } });
         break;
       case 'play':
-        this.bump();
+        this.playbackRevision++;
         await this.sendTo(target, {
           type: 'SYNC_PLAY',
           payload: { from: { position, rate: event.rate, timestamp: event.timestamp } },
         });
         break;
       case 'seek':
-        this.bump();
+        this.playbackRevision++;
         await this.sendTo(target, { type: 'SYNC_SEEK', payload: { position } });
         break;
       case 'ratechange':
-        this.bump();
+        this.playbackRevision++;
         await this.sendTo(target, { type: 'SYNC_RATE', payload: { rate: event.rate } });
         break;
       case 'buffering_start':
@@ -258,7 +262,6 @@ export class SyncCoordinator {
       videoB,
       bAheadOfASeconds: positionB - positionA,
       nudgeStep: DEFAULT_NUDGE_STEP,
-      generation: 0,
       bufferingSide: null,
     };
     this.sendFailures.clear();
@@ -292,16 +295,16 @@ export class SyncCoordinator {
     return this.teardownDone;
   }
 
-  private bump(): void {
-    this.session!.generation++;
+  private alignmentChanged(): void {
+    this.playbackRevision++;
     void this.persistSession();
   }
 
   private async realignB(): Promise<void> {
     const session = this.session!;
-    const generation = session.generation;
+    const revision = this.playbackRevision;
     const positionA = await this.requestPosition('A');
-    if (!positionA || this.session !== session || session.generation !== generation) return;
+    if (!positionA || this.session !== session || this.playbackRevision !== revision) return;
     await this.sendTo('B', {
       type: 'SYNC_DRIFT_CORRECT',
       payload: { method: 'seek', position: Math.max(0, extrapolate(positionA, Date.now()) + session.bAheadOfASeconds) },
@@ -340,7 +343,7 @@ export class SyncCoordinator {
     const target = opposite(side);
     const targetPosition = this.positionFor(target, position);
     session.bufferingSide = session.bufferingSide === null ? side : 'both';
-    this.bump();
+    this.alignmentChanged();
     await this.sendTo(target, {
       type: 'SYNC_PAUSE',
       payload: { buffering: true, position: targetPosition < 0 ? undefined : targetPosition },
@@ -356,7 +359,7 @@ export class SyncCoordinator {
         this.bufferStableTimers.delete(side);
         if (this.session !== session || !this.isBuffering(side)) return;
         session.bufferingSide = session.bufferingSide === 'both' ? opposite(side) : null;
-        this.bump();
+        this.alignmentChanged();
         if (session.bufferingSide !== null) return;
         void this.sendTo('A', { type: 'SYNC_PLAY', payload: {} });
         void this.sendTo('B', { type: 'SYNC_PLAY', payload: {} });
@@ -372,12 +375,12 @@ export class SyncCoordinator {
     const session = this.session;
     if (!session || this.driftCheckRunning) return;
     this.driftCheckRunning = true;
-    const generation = session.generation;
+    const revision = this.playbackRevision;
 
     try {
       const [positionA, positionB] = await Promise.all([this.requestPosition('A'), this.requestPosition('B')]);
       if (!positionA || !positionB) return;
-      if (this.session !== session || session.generation !== generation) return;
+      if (this.session !== session || this.playbackRevision !== revision) return;
       // Keep checking during buffering: recovery events can be lost during worker restart.
       for (const [side, position] of [
         ['A', positionA],

@@ -242,6 +242,19 @@ describe('SyncCoordinator', () => {
       mockSendMessage.mockClear();
     });
 
+    it('relays playback changes without rewriting the saved pair', async () => {
+      const set = vi.spyOn(browser.storage.session, 'set');
+      try {
+        for (const action of ['play', 'seek', 'ratechange', 'pause'])
+          await coordinator.handleSyncEvent(1, event(action));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(set).not.toHaveBeenCalled();
+        expect(mockSendMessage).toHaveBeenCalledTimes(4);
+      } finally {
+        set.mockRestore();
+      }
+    });
+
     it.each([
       { from: 1, to: 2, action: 'pause', target: 15, type: 'SYNC_PAUSE' },
       { from: 2, to: 1, action: 'seek', position: 3, target: 0, type: 'SYNC_SEEK' },
@@ -334,6 +347,9 @@ describe('SyncCoordinator', () => {
       mockSendMessage.mockClear();
       await vi.advanceTimersByTimeAsync(100);
       expect(sent('SYNC_PLAY')).toHaveLength(0);
+      await restartWorker();
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(sent('SYNC_PLAY')).toHaveLength(0);
     });
 
     it('pauses without seeking when the buffering target would be negative', async () => {
@@ -375,6 +391,16 @@ describe('SyncCoordinator', () => {
     beforeEach(async () => {
       await startPair(1, 2);
       mockSendMessage.mockClear();
+    });
+
+    it('discards pending positions when a newer playback event arrives', async () => {
+      const pending = Promise.withResolvers<SyncPositionResponse>();
+      mockSendMessage.mockResolvedValueOnce(position({ currentTime: 1 })).mockReturnValueOnce(pending.promise);
+      await vi.advanceTimersByTimeAsync(2000);
+      await coordinator.handleSyncEvent(1, event('seek'));
+      pending.resolve(position({ currentTime: 5 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_DRIFT_CORRECT')).toEqual([]);
     });
 
     it.each([

@@ -18,7 +18,6 @@ export interface SyncSession {
   videoB: SyncedVideo;
   bAheadOfASeconds: number;
   nudgeStep: number;
-  generation: number;
   bufferingSide: 'A' | 'B' | 'both' | null;
 }
 
