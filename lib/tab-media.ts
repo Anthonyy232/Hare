@@ -1,4 +1,4 @@
-import { askEveryFrame, sendToTab } from './messaging';
+import { askEveryFrame } from './messaging';
 import { sameSpeed } from './speed';
 
 export interface MediaSummary {
@@ -7,8 +7,8 @@ export interface MediaSummary {
   mixedSpeeds: boolean;
 }
 
-export async function getTabMedia(tabId: number): Promise<Array<{ frameId: number; speeds: number[] }>> {
-  return (await askEveryFrame(tabId, { type: 'GET_STATUS' })).map(({ frameId, reply }) => ({
+export async function getTabMedia(tabId: number, poll = false): Promise<Array<{ frameId: number; speeds: number[] }>> {
+  return (await askEveryFrame(tabId, { type: 'GET_STATUS', poll })).map(({ frameId, reply }) => ({
     frameId,
     speeds: 'error' in reply ? [] : reply.speeds,
   }));
@@ -25,9 +25,7 @@ export function mediaSummary(frames: Array<{ speeds: number[] }>): MediaSummary 
 }
 
 export async function setTabSpeed(tabId: number, speed: number): Promise<boolean> {
-  const frames = (await getTabMedia(tabId)).filter(frame => frame.speeds.length > 0);
-  const results = await Promise.allSettled(
-    frames.map(frame => sendToTab(tabId, { type: 'SET_SPEED', payload: speed }, frame.frameId)),
-  );
-  return results.length > 0 && results.every(result => result.status === 'fulfilled' && result.value.success);
+  const frames = await askEveryFrame(tabId, { type: 'SET_SPEED', payload: speed });
+  const results = frames.map(frame => frame.reply).filter(reply => reply !== null);
+  return results.length > 0 && results.every(reply => reply.success);
 }

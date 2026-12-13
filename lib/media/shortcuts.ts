@@ -4,10 +4,9 @@ import { dispatchAction } from './frame-actions';
 
 function isInputElement(element: Element): boolean {
   return (
-    element.matches('input, textarea, select') ||
     (element as HTMLElement).isContentEditable ||
-    !!element.closest(
-      '[contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]',
+    element.matches(
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="searchbox"], [role="combobox"]',
     )
   );
 }
@@ -15,11 +14,11 @@ function isInputElement(element: Element): boolean {
 export function listenForShortcuts(getControllers: () => ActionTarget[], getBindings: () => KeyBinding[]): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!isShortcutKey(event) || document.designMode === 'on') return;
-    if (event.composedPath().some(target => target instanceof Element && isInputElement(target))) return;
 
     const binding = getBindings().find(binding => binding.key === event.code);
     if (!binding) return;
     if (event.repeat && !ACTIONS[binding.action].repeat) return;
+    if (event.composedPath().some(target => target instanceof Element && isInputElement(target))) return;
     if (!dispatchAction(getControllers(), binding.action, binding.value)) return;
 
     if (binding.force) {

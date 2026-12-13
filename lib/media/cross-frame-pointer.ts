@@ -32,44 +32,68 @@ function isHareHitmapMessage(data: unknown): data is HareHitmapMessage {
   return true;
 }
 
-export function bridgeCrossFramePointers(getControllers: () => PointerTarget[]): () => void {
-  const isChildFrame = window.parent !== window;
+export function createHitmapPublisher(getControllers: () => PointerTarget[]) {
   let lastPublishedJson = '[]';
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
   const publish = (buttons: HitmapButton[]): void => {
     const message: HareHitmapMessage = { __hareHitmap: true, buttons };
     window.parent.postMessage(message, '*');
   };
 
-  const publishHitmap = (): void => {
+  const refresh = (): void => {
+    clearTimeout(timer);
     const buttons = getControllers().flatMap(controller => controller.getButtonHitmap());
+    if (buttons.length) timer = setTimeout(refresh, HITMAP_POLL_MS);
     const json = JSON.stringify(buttons);
     if (json === lastPublishedJson) return;
     lastPublishedJson = json;
     publish(buttons);
   };
 
-  let publishInterval: ReturnType<typeof setInterval> | undefined;
-  if (isChildFrame) {
-    publishHitmap();
-    publishInterval = setInterval(publishHitmap, HITMAP_POLL_MS);
-  }
+  const stop = (): void => {
+    clearTimeout(timer);
+    if (lastPublishedJson !== '[]') {
+      lastPublishedJson = '[]';
+      publish([]);
+    }
+  };
+  return { refresh, stop };
+}
 
+export function listenForChildPointers(): () => void {
   const childHitmaps = new Map<Window, { iframe: HTMLIFrameElement; buttons: HitmapButton[] }>();
+  let pointerEvents: AbortController | undefined;
 
   const handleMessage = (event: MessageEvent): void => {
     if (!isHareHitmapMessage(event.data)) return;
-    const source = event.source;
-    if (!(source instanceof Window)) return;
-    const iframe = [...document.querySelectorAll('iframe')].find(frame => frame.contentWindow === source);
-    if (event.data.buttons.length && iframe) childHitmaps.set(source, { iframe, buttons: event.data.buttons });
-    else childHitmaps.delete(source);
+    for (const iframe of document.getElementsByTagName('iframe')) {
+      const source = iframe.contentWindow;
+      if (!source || source !== event.source) continue;
+      if (event.data.buttons.length) {
+        childHitmaps.set(source, { iframe, buttons: event.data.buttons });
+        if (!pointerEvents) {
+          pointerEvents = new AbortController();
+          const options = { capture: true, signal: pointerEvents.signal };
+          document.addEventListener('pointerdown', handleEarlyPress, options);
+          document.addEventListener('mousedown', handleEarlyPress, options);
+          document.addEventListener('click', handleClick, options);
+        }
+      } else forget(source);
+      break;
+    }
   };
+
+  function forget(source: Window): void {
+    if (!childHitmaps.delete(source) || childHitmaps.size) return;
+    pointerEvents?.abort();
+    pointerEvents = undefined;
+  }
 
   const hitTestChildFrames = ({ clientX, clientY }: MouseEvent): { source: Window; button: HitmapButton } | null => {
     for (const [source, { iframe, buttons }] of childHitmaps) {
       if (!iframe.isConnected) {
-        childHitmaps.delete(source);
+        forget(source);
         continue;
       }
       const rect = iframe.getBoundingClientRect();
@@ -103,11 +127,11 @@ export function bridgeCrossFramePointers(getControllers: () => PointerTarget[]):
   // Stop host delegation (e.g. Drive's jsaction) on press, but don't preventDefault:
   // that would cancel the synthesized click we depend on.
   const handleEarlyPress = (event: MouseEvent): void => {
-    if (childHitmaps.size && hitTestChildFrames(event)) event.stopImmediatePropagation();
+    if (hitTestChildFrames(event)) event.stopImmediatePropagation();
   };
 
   const handleClick = (event: MouseEvent): void => {
-    const hit = childHitmaps.size ? hitTestChildFrames(event) : null;
+    const hit = hitTestChildFrames(event);
     if (!hit) return;
     event.stopImmediatePropagation();
     event.preventDefault();
@@ -115,17 +139,11 @@ export function bridgeCrossFramePointers(getControllers: () => PointerTarget[]):
     postFrameAction(hit.source, { controllerId, action });
   };
 
-  const listeners = new AbortController();
-  const { signal } = listeners;
-  window.addEventListener('message', handleMessage, { signal });
-  document.addEventListener('pointerdown', handleEarlyPress, { capture: true, signal });
-  document.addEventListener('mousedown', handleEarlyPress, { capture: true, signal });
-  document.addEventListener('click', handleClick, { capture: true, signal });
+  window.addEventListener('message', handleMessage);
 
   return () => {
-    clearInterval(publishInterval);
-    if (isChildFrame && lastPublishedJson !== '[]') publish([]);
-    listeners.abort();
+    window.removeEventListener('message', handleMessage);
+    pointerEvents?.abort();
     childHitmaps.clear();
   };
 }

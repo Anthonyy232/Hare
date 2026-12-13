@@ -8,7 +8,8 @@
   import { pollStatus } from '../../components/status-poll';
   import { exportToPlayer, PLAYLIST_FILE_NAME } from '../../lib/export/player-export';
   import { siteLabelFor } from '../../lib/hostname';
-  import { allowSite, loadSettings, type SiteAction, siteBlock } from '../../lib/settings/settings';
+  import type { Settings } from '../../lib/settings/schema';
+  import { allowSite, loadSettings, type SiteAction, siteBlock, watchSettings } from '../../lib/settings/settings';
   import { clampSpeed, sameSpeed } from '../../lib/speed';
   import { getTabMedia, type MediaSummary, mediaSummary, setTabSpeed } from '../../lib/tab-media';
 
@@ -23,6 +24,7 @@
   let toast: { message: string; error: boolean } | null = $state(null);
   let tabId: number | null = null;
   let tabUrl = '';
+  let settings: Settings | undefined;
   let siteLabel = $state('Current tab');
   let siteAction: SiteAction | null = $state(null);
   const feedback = dismissal(() => { toast = null; }, TOAST_MS);
@@ -32,7 +34,7 @@
     feedback.restart();
   }
 
-  async function refreshStatus() {
+  async function refreshStatus(polling: boolean) {
     let nextHint = '';
     let nextSiteAction: typeof siteAction = null;
     try {
@@ -40,13 +42,17 @@
       const tab = await browser.tabs.get(tabId);
       tabUrl = tab.url ?? '';
       siteLabel = siteLabelFor(tabUrl);
-      const block = siteBlock(await loadSettings(), tabUrl);
+      if (!settings) {
+        const stored = await loadSettings();
+        settings ??= stored;
+      }
+      const block = siteBlock(settings, tabUrl);
       if (block) {
         nextHint = block.hint;
         nextSiteAction = block.action;
         throw new Error(block.reason);
       }
-      const frames = await getTabMedia(tabId);
+      const frames = await getTabMedia(tabId, polling);
       const result = mediaSummary(frames);
       if (!result.videoCount) {
         nextHint = frames.length ? 'Start a video, or enable audio control in Settings.' : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
@@ -73,7 +79,7 @@
       if (!await setTabSpeed(tabId, speed)) {
         showToast('Some media could not be updated. Reload the tab and try again.');
       }
-      await poll.load();
+      await poll.load(true);
       if (status && (status.mixedSpeeds || !sameSpeed(status.currentSpeed, speed))) {
         showToast('This player limited or blocked the requested speed.');
       }
@@ -107,6 +113,7 @@
         throw new Error('The tab navigated. Try again on the new page.');
       }
       await allowSite(action, actionUrl);
+      settings = undefined;
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not save site settings. Try again.');
     } finally {
@@ -123,6 +130,7 @@
         await poll.load();
       } catch { error = 'Could not find the active tab'; loading = false; }
     })();
+    return watchSettings(next => { settings = next; });
   });
 </script>
 <div class="popup">
@@ -146,7 +154,7 @@
       <p class="notice">{error}</p>
       <p class="hint">{hint}</p>
       {#if !siteAction}
-        <button class="btn primary" disabled={busy} onclick={poll.load}>Try again</button>
+        <button class="btn primary" disabled={busy} onclick={() => poll.load()}>Try again</button>
       {/if}
     {:else if status}
       {#if !syncExpanded}

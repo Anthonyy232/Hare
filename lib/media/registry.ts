@@ -1,20 +1,22 @@
 import type { Settings } from '../settings/schema';
-import { SOURCE_CHANGE_EVENTS, VideoController } from './controller';
+import { VideoController } from './controller';
+import { createHitmapPublisher } from './cross-frame-pointer';
 import { ObserverPool } from './observer-pool';
 import type { SiteHandler } from './site-handlers';
 
-// Media can disappear without a mutation the observers see, e.g. inside closed shadow roots.
-const STALE_CHECK_INTERVAL_MS = 5000;
+const POSITION_CHECK_INTERVAL_MS = 2000;
+const SHADOW_RESCAN_MS = 15_000;
 
 // Calls and screen shares: browsers ignore speed and seeking on them.
 const playsMediaStream = (media: HTMLMediaElement): boolean => media.srcObject instanceof MediaStream;
 
-type MediaEntry = { listeners: AbortController; controller?: VideoController };
-
 export class MediaRegistry {
-  private readonly entries = new Map<HTMLMediaElement, MediaEntry>();
+  private readonly entries = new Map<HTMLMediaElement, VideoController | AbortController>();
   private observer: ObserverPool;
-  private readonly cleanupInterval: ReturnType<typeof setInterval>;
+  private lastScan = -Infinity;
+  private checkInterval?: ReturnType<typeof setInterval>;
+  private readonly hitmaps =
+    window.parent === window ? undefined : createHitmapPublisher(() => this.connectedControllers());
   private destroyed = false;
 
   constructor(
@@ -23,16 +25,24 @@ export class MediaRegistry {
     private readonly onSourceInvalidated: (media: HTMLMediaElement) => void,
   ) {
     this.observer = this.createObserver();
-    this.observer.scan();
-    this.cleanupInterval = setInterval(() => this.removeDisconnected(), STALE_CHECK_INTERVAL_MS);
+    void this.rescan();
   }
 
   connectedControllers(): VideoController[] {
-    return [...this.entries.values()].flatMap(({ controller }) => (controller?.media.isConnected ? [controller] : []));
+    const connected: VideoController[] = [];
+    for (const entry of this.entries.values()) {
+      if (entry instanceof VideoController && entry.media.isConnected) connected.push(entry);
+    }
+    return connected;
   }
 
-  rescan(): void {
-    if (!this.destroyed) this.observer.scan();
+  rescan(poll = false): Promise<void> | undefined {
+    if (this.destroyed) return;
+    if (poll && performance.now() - this.lastScan < SHADOW_RESCAN_MS) {
+      return this.observer.flushPending();
+    }
+    this.lastScan = performance.now();
+    return this.observer.scan();
   }
 
   updateSettings(settings: Settings): void {
@@ -45,72 +55,98 @@ export class MediaRegistry {
         if (media instanceof HTMLAudioElement && !settings.enableAudio) this.remove(media);
       }
       this.observer = this.createObserver();
-      this.observer.scan();
+      void this.rescan();
     }
-    for (const { controller } of this.entries.values()) controller?.updateSettings(settings);
+    for (const entry of this.entries.values()) {
+      if (entry instanceof VideoController) entry.updateSettings(settings);
+    }
   }
 
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    clearInterval(this.cleanupInterval);
     this.observer.disconnect();
     for (const media of this.entries.keys()) this.remove(media);
   }
 
   private createObserver(): ObserverPool {
     return new ObserverPool(
-      media => this.consider(media),
-      () => this.removeDisconnected(),
+      media => this.register(media),
+      () => this.checkPlayers(false),
       this.settings.enableAudio,
     );
   }
 
-  private removeDisconnected(): void {
-    for (const media of this.entries.keys()) {
+  private checkPlayers(repair: boolean): void {
+    for (const [media, entry] of this.entries) {
       if (!media.isConnected) this.remove(media);
+      else if (repair && entry instanceof VideoController) entry.verifyAndRepairPosition();
     }
   }
 
-  private consider(media: HTMLMediaElement): void {
-    if (this.destroyed || !media.isConnected || this.entries.get(media)?.controller) return;
+  private onFullscreenChange = () => VideoController.mountAll(this.connectedControllers());
+
+  private register(batch: HTMLMediaElement[]): void {
+    const controllers: VideoController[] = [];
+    for (const media of batch) {
+      const controller = this.consider(media);
+      if (controller) controllers.push(controller);
+    }
+    if (controllers.length) VideoController.mountAll(controllers);
+  }
+
+  private consider(media: HTMLMediaElement): VideoController | undefined {
+    const existing = this.entries.get(media);
+    if (this.destroyed || !media.isConnected || existing instanceof VideoController) return;
     if (media instanceof HTMLAudioElement && !this.settings.enableAudio) return;
+    if (this.checkInterval === undefined) {
+      this.checkInterval = setInterval(() => this.checkPlayers(true), POSITION_CHECK_INTERVAL_MS);
+      document.addEventListener('fullscreenchange', this.onFullscreenChange);
+    }
     if (playsMediaStream(media) || (media instanceof HTMLVideoElement && this.siteHandler.shouldIgnoreVideo(media))) {
-      if (!this.entries.has(media)) {
+      if (!existing) {
         const listeners = new AbortController();
-        this.entries.set(media, { listeners });
+        this.entries.set(media, listeners);
+        const reconsider = () => this.register([media]);
         for (const type of ['loadedmetadata', 'resize', 'play', 'canplay']) {
-          media.addEventListener(type, () => this.consider(media), { signal: listeners.signal });
+          media.addEventListener(type, reconsider, { signal: listeners.signal });
         }
       }
       return;
     }
-    this.entries.get(media)?.listeners.abort();
-    const listeners = new AbortController();
-    const controller = new VideoController(media, this.settings, this.siteHandler);
-    this.entries.set(media, { listeners, controller });
-    for (const type of SOURCE_CHANGE_EVENTS) {
-      media.addEventListener(
-        type,
-        () => {
-          if (media.isConnected && !playsMediaStream(media)) {
-            this.onSourceInvalidated(media);
-          } else {
-            this.remove(media);
-            this.consider(media);
-          }
-        },
-        { signal: listeners.signal },
-      );
-    }
+    existing?.abort();
+    const controller = new VideoController(
+      media,
+      this.settings,
+      this.siteHandler,
+      this.sourceChanged,
+      this.hitmaps?.refresh,
+    );
+    this.entries.set(media, controller);
+    return controller;
   }
+
+  private sourceChanged = (media: HTMLMediaElement): void => {
+    if (media.isConnected && !playsMediaStream(media)) {
+      this.onSourceInvalidated(media);
+    } else {
+      this.remove(media);
+      this.register([media]);
+    }
+  };
 
   private remove(media: HTMLMediaElement): void {
     const entry = this.entries.get(media);
     if (!entry) return;
     this.onSourceInvalidated(media);
-    entry.controller?.destroy();
-    entry.listeners.abort();
+    if (entry instanceof VideoController) entry.destroy();
+    else entry.abort();
     this.entries.delete(media);
+    if (!this.entries.size) {
+      clearInterval(this.checkInterval);
+      this.checkInterval = undefined;
+      document.removeEventListener('fullscreenchange', this.onFullscreenChange);
+      this.hitmaps?.stop();
+    }
   }
 }

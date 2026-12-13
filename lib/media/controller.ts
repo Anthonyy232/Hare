@@ -1,11 +1,11 @@
-import controllerCSS from '../../assets/controller.css?raw';
-import type { KeyAction } from '../keybinds/key-actions';
+import controllerCSS from '../../assets/controller.css?inline';
+import { isKeyAction, type KeyAction } from '../keybinds/key-actions';
 import { logger } from '../logger';
 import { clamp } from '../math';
 import type { Settings } from '../settings/schema';
 import { clampRate, clampSpeed, formatSpeed, SPEED, sameSpeed } from '../speed';
 import type { HitmapButton, PointerTarget } from './controller-contracts';
-import { applyAppearance, CONTROLLER_TAG, createControllerView } from './controller-view';
+import { appendControls, applyAppearance, CONTROLLER_TAG, createControllerView } from './controller-view';
 import { safeMedia } from './safe-media';
 import type { SiteHandler } from './site-handlers';
 
@@ -19,40 +19,32 @@ function getStyleSheet(): CSSStyleSheet {
   return sharedStyleSheet;
 }
 
-export const SOURCE_CHANGE_EVENTS = ['loadstart', 'emptied', 'error'];
-
 let controllerIdCounter = 0;
 const positionedParents = new WeakMap<HTMLElement, { count: number; value: string; priority: string }>();
 const SPEED_BLOCKED = 'Speed control blocked';
-const POSITION_CHECK_INTERVAL_MS = 2000;
 const ENFORCEMENT_DEBOUNCE_MS = 500;
-const RESIZE_DEBOUNCE_MS = 50;
+const RESIZE_INTERVAL_MS = 50;
 const OSD_FADE_MS = 800;
 const DEFAULT_OFFSET = 10;
 const BOUNDARY_PADDING = 10;
 
-type Placement = { parent: HTMLElement | ShadowRoot; insert: () => void };
 type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
+type PlayerBox = Bounds & { left: number; top: number; scaleX: number; scaleY: number };
 
 export class VideoController implements PointerTarget {
+  private static readonly pendingResize = new Set<VideoController>();
+  private static resizeTimer?: ReturnType<typeof setTimeout>;
+
   readonly id = `hare-${++controllerIdCounter}`;
 
   private readonly wrapper = document.createElement(CONTROLLER_TAG);
   private readonly view = createControllerView();
   private readonly controllerEl = this.view.controllerEl;
   private readonly speedDisplay = this.view.speedDisplay;
-  private readonly buttons = this.view.buttons;
+  private controls?: HTMLSpanElement;
   private readonly osdEl = document.createElement('div');
   private readonly listeners = new AbortController();
-  private readonly resizeObserver = new ResizeObserver(() => {
-    clearTimeout(this.resizeDebounceTimeout);
-    this.resizeDebounceTimeout = setTimeout(() => this.clampPosition(), RESIZE_DEBOUNCE_MS);
-  });
-  private readonly positionCheckInterval = setInterval(
-    () => this.verifyAndRepairPosition(),
-    POSITION_CHECK_INTERVAL_MS,
-  );
-  private resizeDebounceTimeout?: ReturnType<typeof setTimeout>;
+  private readonly resizeObserver = new ResizeObserver(() => this.scheduleResize());
   private osdTimeout?: ReturnType<typeof setTimeout>;
 
   private hidden: boolean;
@@ -60,7 +52,13 @@ export class VideoController implements PointerTarget {
   private positionedParent: HTMLElement | null = null;
   private positionX = DEFAULT_OFFSET;
   private positionY = DEFAULT_OFFSET;
-  private drag: { pointerId: number; offsetX: number; offsetY: number; bounds: Bounds | null } | null = null;
+  private drag: {
+    pointerId: number;
+    offsetX: number;
+    offsetY: number;
+    bounds: Bounds;
+    listeners: AbortController;
+  } | null = null;
 
   private targetSpeed: number;
   private isEnforcingSpeed = false;
@@ -73,6 +71,8 @@ export class VideoController implements PointerTarget {
     readonly media: HTMLMediaElement,
     private settings: Settings,
     private readonly siteHandler: SiteHandler,
+    onSourceChange?: (media: HTMLMediaElement) => void,
+    private readonly onExpand?: () => void,
   ) {
     this.hidden = settings.startHidden;
     this.targetSpeed = safeMedia.getPlaybackRate(media);
@@ -90,25 +90,10 @@ export class VideoController implements PointerTarget {
 
     const { signal } = this.listeners;
     this.speedDisplay.addEventListener('pointerdown', this.handleDragStart, { signal });
-    this.speedDisplay.addEventListener('pointermove', this.handleDragMove, { signal });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      this.speedDisplay.addEventListener(type, this.handleDragEnd, { signal });
-    }
     this.updateSpeedDisplay();
 
-    for (const [action, button] of this.buttons) {
-      button.addEventListener(
-        'click',
-        event => {
-          event.preventDefault();
-          event.stopPropagation();
-          this.press(action);
-        },
-        { signal },
-      );
-    }
-    this.controllerEl.addEventListener('mouseenter', () => this.clampPosition(), { signal });
-    this.controllerEl.addEventListener('focusin', () => this.clampPosition(), { signal });
+    this.controllerEl.addEventListener('mouseenter', this.expand, { signal });
+    this.controllerEl.addEventListener('focusin', this.expand, { signal });
     applyAppearance(this.controllerEl, this.settings.controllerOpacity, this.settings.controllerButtonSize);
     this.renderVisibility();
 
@@ -117,21 +102,23 @@ export class VideoController implements PointerTarget {
     shadow.append(this.controllerEl, this.osdEl);
 
     media.addEventListener('ratechange', this.handleRateChange, { capture: true, signal });
-    for (const type of SOURCE_CHANGE_EVENTS) {
-      media.addEventListener(type, () => this.updateSpeedDisplay(), { signal });
+    const handleSourceChange = () => {
+      this.updateSpeedDisplay();
+      onSourceChange?.(media);
+    };
+    for (const type of ['loadstart', 'emptied', 'error']) {
+      media.addEventListener(type, handleSourceChange, { signal });
     }
-    document.addEventListener(
-      'fullscreenchange',
-      () => {
-        this.insertController();
-        this.clampPosition();
-      },
-      { signal },
-    );
-    window.addEventListener('blur', this.handleDragEnd, { signal });
-
-    this.insertController();
     this.applyPosition();
+  }
+
+  static mountAll(controllers: VideoController[]): void {
+    const placements = controllers.map(controller => {
+      const parent = controller.getParent();
+      const position = parent instanceof HTMLElement ? getComputedStyle(parent).position : undefined;
+      return { controller, parent, position };
+    });
+    for (const { controller, parent, position } of placements) controller.insertController(parent, position);
   }
 
   get speed(): number {
@@ -147,9 +134,12 @@ export class VideoController implements PointerTarget {
   }
 
   updateSettings(settings: Settings): void {
+    const { controllerButtonSize, controllerOpacity } = this.settings;
     this.settings = settings;
-    applyAppearance(this.controllerEl, this.settings.controllerOpacity, this.settings.controllerButtonSize);
-    this.clampPosition();
+    if (controllerOpacity !== settings.controllerOpacity || controllerButtonSize !== settings.controllerButtonSize) {
+      applyAppearance(this.controllerEl, settings.controllerOpacity, settings.controllerButtonSize);
+      if (controllerButtonSize !== settings.controllerButtonSize) this.scheduleResize();
+    }
   }
 
   setSpeed(speed: number): boolean {
@@ -229,7 +219,8 @@ export class VideoController implements PointerTarget {
   }
 
   private updateSpeedDisplay(): void {
-    this.speedDisplay.textContent = formatSpeed(this.speed);
+    const text = formatSpeed(this.speed);
+    if (this.speedDisplay.textContent !== text) this.speedDisplay.textContent = text;
   }
 
   private showOSD(message: string): void {
@@ -240,13 +231,16 @@ export class VideoController implements PointerTarget {
   }
 
   getButtonHitmap(): HitmapButton[] {
-    if (this.destroyed || this.hidden) return [];
-    return [...this.buttons].flatMap(([action, button]) => {
-      const rect = button.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0
-        ? [{ controllerId: this.id, action, x: rect.left, y: rect.top, w: rect.width, h: rect.height }]
-        : [];
-    });
+    const buttons: HitmapButton[] = [];
+    if (this.destroyed || this.hidden || !this.controls) return buttons;
+    for (const button of this.controls.children) {
+      const action = button.getAttribute('data-action');
+      if (!isKeyAction(action)) continue;
+      const { left, top, width, height } = button.getBoundingClientRect();
+      if (width > 0 && height > 0)
+        buttons.push({ controllerId: this.id, action, x: left, y: top, w: width, h: height });
+    }
+    return buttons;
   }
 
   destroy(): void {
@@ -256,10 +250,8 @@ export class VideoController implements PointerTarget {
     this.isEnforcingSpeed = false;
     this.intendedSpeedListener = null;
     this.listeners.abort();
-    this.resizeObserver.disconnect();
+    this.stopObservingSize();
     clearTimeout(this.osdTimeout);
-    clearTimeout(this.resizeDebounceTimeout);
-    clearInterval(this.positionCheckInterval);
     this.wrapper.remove();
     this.releasePositioningContext();
   }
@@ -270,8 +262,29 @@ export class VideoController implements PointerTarget {
 
   private renderVisibility(): void {
     this.controllerEl.classList.toggle('hidden', this.hidden);
-    this.buttons.get('display')!.setAttribute('aria-pressed', String(this.hidden));
+    this.controls?.querySelector('[data-action="display"]')?.setAttribute('aria-pressed', String(this.hidden));
   }
+
+  private expand = (): void => {
+    if (!this.controls) {
+      this.controls = appendControls(this.controllerEl);
+      this.renderVisibility();
+      this.controls.addEventListener(
+        'click',
+        event => {
+          if (!(event.target instanceof Element)) return;
+          const action = event.target.closest('button')?.getAttribute('data-action');
+          if (!isKeyAction(action)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.press(action);
+        },
+        { signal: this.listeners.signal },
+      );
+    }
+    this.clampPosition();
+    this.onExpand?.();
+  };
 
   private applyPosition(): void {
     this.wrapper.style.transform = `translate(${this.positionX}px, ${this.positionY}px)`;
@@ -304,54 +317,70 @@ export class VideoController implements PointerTarget {
     rateChange.stopImmediatePropagation();
   }
 
-  private verifyAndRepairPosition(): void {
-    if (!this.media.isConnected) return;
-    const parent = this.getPlacement()?.parent;
+  verifyAndRepairPosition(): void {
+    if (this.destroyed || !this.media.isConnected) return;
+    const parent = this.getParent();
+    if (!parent) return;
     if (this.wrapper.parentNode !== parent) {
-      this.insertController();
+      this.insertController(parent);
       return;
     }
-    if (!parent || parent instanceof ShadowRoot || parent === document.body) return;
-    if (this.wrapper.offsetParent !== parent) {
-      const style = getComputedStyle(parent);
-      if (style.position === 'static' && style.transform === 'none') this.ensurePositioningContext(parent);
-      else this.insertController();
+    if (!(parent instanceof ShadowRoot) && parent !== document.body && this.wrapper.offsetParent !== parent) {
+      this.ensurePositioningContext(parent);
     }
   }
 
-  private getPlacement(): Placement | null {
+  private getParent(): HTMLElement | ShadowRoot | null {
     const fullscreen = document.fullscreenElement;
-    if (fullscreen && fullscreen !== this.media && fullscreen.contains(this.media)) {
-      const parent = fullscreen as HTMLElement;
-      return { parent, insert: () => parent.append(this.wrapper) };
-    }
+    if (fullscreen instanceof HTMLElement && fullscreen !== this.media && fullscreen.contains(this.media))
+      return fullscreen;
     const container = this.media instanceof HTMLVideoElement ? this.siteHandler.findContainer(this.media) : null;
     // Video elements cannot display DOM children (e.g. a .vjs-tech selector).
-    if (container?.isConnected && !(container instanceof HTMLMediaElement)) {
-      const parent = container as HTMLElement;
-      return { parent, insert: () => parent.prepend(this.wrapper) };
-    }
-    const parent = this.media.parentElement;
-    if (parent) return { parent, insert: () => parent.prepend(this.wrapper) };
+    if (container instanceof HTMLElement && container.isConnected && !(container instanceof HTMLMediaElement))
+      return container;
     const root = this.media.parentNode;
-    if (root instanceof ShadowRoot) return { parent: root, insert: () => this.media.before(this.wrapper) };
-    return null;
+    return root instanceof ShadowRoot ? root : this.media.parentElement;
   }
 
-  private insertController(): void {
-    const placement = this.getPlacement();
-    if (!placement) return;
-    const { parent, insert } = placement;
+  private insertController(parent: HTMLElement | ShadowRoot | null, position?: string): void {
+    if (!parent) return;
     if (parent instanceof ShadowRoot) this.releasePositioningContext();
-    else this.ensurePositioningContext(parent);
-    if (this.wrapper.parentNode !== parent) insert();
+    else this.ensurePositioningContext(parent, position);
+    if (this.wrapper.parentNode !== parent) {
+      if (parent instanceof ShadowRoot) this.media.before(this.wrapper);
+      else if (parent === document.fullscreenElement) parent.append(this.wrapper);
+      else parent.prepend(this.wrapper);
+    }
 
-    this.resizeObserver.disconnect();
-    clearTimeout(this.resizeDebounceTimeout);
+    this.stopObservingSize();
     if (!(parent instanceof ShadowRoot)) this.resizeObserver.observe(parent);
   }
 
-  private ensurePositioningContext(parent: HTMLElement): void {
+  private stopObservingSize(): void {
+    this.resizeObserver.disconnect();
+    if (VideoController.pendingResize.delete(this) && !VideoController.pendingResize.size) {
+      clearTimeout(VideoController.resizeTimer);
+      VideoController.resizeTimer = undefined;
+    }
+  }
+
+  private scheduleResize(): void {
+    VideoController.pendingResize.add(this);
+    VideoController.resizeTimer ??= setTimeout(() => {
+      VideoController.resizeTimer = undefined;
+      const boxes = new Map<VideoController, PlayerBox>();
+      for (const controller of VideoController.pendingResize) {
+        if (controller.drag) continue;
+        const box = controller.measurePlayer();
+        if (box) boxes.set(controller, box);
+      }
+      VideoController.pendingResize.clear();
+      for (const [controller, box] of boxes) controller.fitWidth(box);
+      for (const [controller, box] of boxes) controller.clampPosition(box);
+    }, RESIZE_INTERVAL_MS);
+  }
+
+  private ensurePositioningContext(parent: HTMLElement, position = getComputedStyle(parent).position): void {
     if (this.positionedParent !== parent) {
       this.releasePositioningContext();
       const existing = positionedParents.get(parent);
@@ -360,7 +389,7 @@ export class VideoController implements PointerTarget {
         this.positionedParent = parent;
       }
     }
-    if (getComputedStyle(parent).position !== 'static') return;
+    if (position !== 'static') return;
     if (!this.positionedParent) {
       positionedParents.set(parent, {
         count: 1,
@@ -386,12 +415,13 @@ export class VideoController implements PointerTarget {
   }
 
   private getPositionGeometry() {
-    const parent =
-      this.wrapper.offsetParent instanceof HTMLElement ? this.wrapper.offsetParent : this.wrapper.parentElement;
+    const offsetParent = this.wrapper.offsetParent;
+    const parent = offsetParent instanceof HTMLElement ? offsetParent : this.wrapper.parentElement;
     if (!parent) return null;
     const rect = parent.getBoundingClientRect();
-    const scaleX = parent.offsetWidth && rect.width ? rect.width / parent.offsetWidth : 1;
-    const scaleY = parent.offsetHeight && rect.height ? rect.height / parent.offsetHeight : 1;
+    const { offsetWidth, offsetHeight } = parent;
+    const scaleX = offsetWidth && rect.width ? rect.width / offsetWidth : 1;
+    const scaleY = offsetHeight && rect.height ? rect.height / offsetHeight : 1;
     return {
       parent,
       scaleX,
@@ -401,7 +431,7 @@ export class VideoController implements PointerTarget {
     };
   }
 
-  private getClampedBounds(): Bounds | null {
+  private measurePlayer(): PlayerBox | null {
     const geometry = this.getPositionGeometry();
     if (!geometry) return null;
     const { parent, scaleX, scaleY, left, top } = geometry;
@@ -418,8 +448,16 @@ export class VideoController implements PointerTarget {
       maxY = Math.min(maxY, (videoRect.bottom - top) / scaleY);
     }
 
+    return { minX, minY, maxX, maxY, left, top, scaleX, scaleY };
+  }
+
+  private fitWidth({ minX, maxX }: PlayerBox): void {
+    const width = Math.max(0, maxX - minX - BOUNDARY_PADDING * 2);
+    this.controllerEl.style.setProperty('--hare-max-width', `${width}px`);
+  }
+
+  private getClampedBounds({ minX, minY, maxX, maxY, scaleX, scaleY }: PlayerBox): Bounds {
     const padding = BOUNDARY_PADDING;
-    this.controllerEl.style.setProperty('--hare-max-width', `${Math.max(0, maxX - minX - padding * 2)}px`);
     const controllerRect = this.controllerEl.getBoundingClientRect();
     return {
       minX: minX + padding,
@@ -429,10 +467,12 @@ export class VideoController implements PointerTarget {
     };
   }
 
-  private clampPosition(): void {
+  private clampPosition(resized?: PlayerBox): void {
     if (this.destroyed || this.drag) return;
-    const bounds = this.getClampedBounds();
-    if (!bounds) return;
+    const box = resized ?? this.measurePlayer();
+    if (!box) return;
+    if (!resized) this.fitWidth(box);
+    const bounds = this.getClampedBounds(box);
     const x = clamp(this.positionX, bounds.minX, bounds.maxX);
     const y = clamp(this.positionY, bounds.minY, bounds.maxY);
     if (x === this.positionX && y === this.positionY) return;
@@ -443,17 +483,26 @@ export class VideoController implements PointerTarget {
 
   private handleDragStart = (event: PointerEvent): void => {
     if (event.button !== 0 || this.drag || !this.media.isConnected) return;
-    const geometry = this.getPositionGeometry();
-    if (!geometry) return;
+    const box = this.measurePlayer();
+    if (!box) return;
     event.preventDefault();
     event.stopPropagation();
     this.speedDisplay.setPointerCapture(event.pointerId);
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    window.addEventListener('blur', this.handleDragEnd, { signal });
+    this.speedDisplay.addEventListener('pointermove', this.handleDragMove, { signal });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      this.speedDisplay.addEventListener(type, this.handleDragEnd, { signal });
+    }
     this.controllerEl.classList.add('dragging');
+    this.fitWidth(box);
     this.drag = {
+      listeners,
       pointerId: event.pointerId,
-      offsetX: (event.clientX - geometry.left) / geometry.scaleX - this.positionX,
-      offsetY: (event.clientY - geometry.top) / geometry.scaleY - this.positionY,
-      bounds: this.getClampedBounds(),
+      offsetX: (event.clientX - box.left) / box.scaleX - this.positionX,
+      offsetY: (event.clientY - box.top) / box.scaleY - this.positionY,
+      bounds: this.getClampedBounds(box),
     };
   };
 
@@ -466,7 +515,7 @@ export class VideoController implements PointerTarget {
     }
     event.preventDefault();
     const geometry = this.getPositionGeometry();
-    if (!geometry || !drag.bounds) return;
+    if (!geometry) return;
     this.positionX = clamp(
       (event.clientX - geometry.left) / geometry.scaleX - drag.offsetX,
       drag.bounds.minX,
@@ -481,10 +530,11 @@ export class VideoController implements PointerTarget {
   };
 
   private handleDragEnd = (event?: Event): void => {
-    const pointerId = this.drag?.pointerId;
-    if (pointerId === undefined) return;
+    if (!this.drag) return;
+    const { pointerId, listeners } = this.drag;
     if (event instanceof PointerEvent && event.pointerId !== pointerId) return;
     this.drag = null;
+    listeners.abort();
     this.controllerEl.classList.remove('dragging');
     if (this.speedDisplay.hasPointerCapture(pointerId)) this.speedDisplay.releasePointerCapture(pointerId);
   };

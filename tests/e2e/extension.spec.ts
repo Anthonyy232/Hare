@@ -133,6 +133,48 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
+test('forwards a click over an expanded cross-origin player and retires its buttons on blur', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('.hare-speed')).toBeVisible();
+  await page.evaluate(() => {
+    const iframe = document.querySelector('iframe')!;
+    window.addEventListener('message', event => {
+      if (event.source === iframe.contentWindow && event.data?.__hareHitmap) {
+        iframe.dataset.buttons = String(event.data.buttons.length);
+      }
+    });
+  });
+  await frame.locator('.hare-speed').focus();
+  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', /^[1-9]/);
+  const button = await frame.getByRole('button', { name: 'Increase speed', exact: true }).boundingBox();
+  const clickOverlay = () =>
+    page.evaluate(
+      ({ x, y, width, height }) =>
+        document.body.dispatchEvent(
+          new MouseEvent('click', { clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true }),
+        ),
+      button!,
+    );
+  expect(await clickOverlay()).toBe(false);
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  await frame.locator('input').focus();
+  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', '0');
+  expect(await clickOverlay()).toBe(true);
+});
+
+test('retry in the popup discovers a silently attached player immediately', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?empty');
+  const popup = await openUI(extension, 'popup', page);
+  const retry = popup.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector('h1')!.attachShadow({ mode: 'closed' }).append(document.createElement('video'));
+  });
+  await retry.click();
+  await expect(popup.locator('.player-count')).toHaveText('1 player', { timeout: 3000 });
+});
+
 test('controller buttons expand on keyboard focus and hidden display can be restored', async ({ extension }) => {
   const page = await openVideo(extension.context);
   await page.locator('.hare-speed').focus();

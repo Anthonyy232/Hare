@@ -13,7 +13,7 @@ import type {
 
 export type HareMessage =
   | { type: 'GET_PAGE_CONTEXT' }
-  | { type: 'GET_STATUS' }
+  | { type: 'GET_STATUS'; poll?: boolean }
   | { type: 'SET_SPEED'; payload: number }
   | { type: 'GET_STREAM' }
   | { type: 'FIND_MANIFEST'; payload: { tabId: number; manifests: string[] } }
@@ -41,7 +41,7 @@ export type FailureReply = { success: false; error: string };
 export interface Replies {
   GET_PAGE_CONTEXT: { hostname: string };
   GET_STATUS: { speeds: number[] };
-  SET_SPEED: Ack;
+  SET_SPEED: Ack | null;
   FIND_MANIFEST: { url: string | null };
   GET_STREAM: StreamInfo | null;
   SYNC_ACTIVATE: SyncPositionResponse & Done;

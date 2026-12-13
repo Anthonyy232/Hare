@@ -1,7 +1,7 @@
 <script lang="ts">
-  import controllerCSS from '../assets/controller.css?raw';
+  import controllerCSS from '../assets/controller.css?inline';
   import { ACTIONS } from '../lib/keybinds/key-actions';
-  import { applyAppearance, createControllerView } from '../lib/media/controller-view';
+  import { appendControls, applyAppearance, createControllerView } from '../lib/media/controller-view';
   import { formatSpeed, SPEED } from '../lib/speed';
 
   let { opacity, size, startHidden }: { opacity: number; size: number; startHidden: boolean } = $props();
@@ -16,6 +16,7 @@
       .hare-controls { display: var(--preview-controls) !important; }
     `;
     const { controllerEl: controller, speedDisplay } = createControllerView();
+    appendControls(controller);
     speedDisplay.textContent = formatSpeed(SPEED.DEFAULT);
     shadow.append(style, controller);
     function update(value: typeof values) {

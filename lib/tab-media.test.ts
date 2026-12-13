@@ -26,16 +26,23 @@ describe('tab media', () => {
     ]);
   });
 
+  it('sets every frame in one round trip and ignores those without players', async () => {
+    vi.spyOn(browser.webNavigation, 'getAllFrames').mockResolvedValue([{ frameId: 0 }, { frameId: 1 }] as never);
+    const send = vi.fn().mockResolvedValue(null).mockResolvedValueOnce({ success: true });
+    vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(send);
+    expect(await setTabSpeed(1, 2)).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    for (const frameId of [0, 1]) {
+      expect(send).toHaveBeenCalledWith(1, { type: 'SET_SPEED', payload: 2 }, { frameId });
+    }
+    expect(await setTabSpeed(1, 2)).toBe(false);
+  });
+
   it('reports false when a frame answers the speed change with a failure', async () => {
     vi.spyOn(browser.webNavigation, 'getAllFrames').mockResolvedValue([{ frameId: 0 }, { frameId: 1 }] as never);
-    vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(((
-      _tab: number,
-      message: HareMessage,
-      { frameId }: { frameId: number },
-    ) => {
-      if (message.type !== 'SET_SPEED') return Promise.resolve({ speeds: [1] });
-      return Promise.resolve(frameId === 0 ? { success: true } : { success: false, error: 'boom' });
-    }) as never);
+    vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(
+      vi.fn().mockResolvedValueOnce({ success: true }).mockResolvedValueOnce({ success: false, error: 'boom' }),
+    );
     expect(await setTabSpeed(1, 2)).toBe(false);
   });
 });
