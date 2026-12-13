@@ -15,6 +15,7 @@ import {
   sendToTab,
   setSettings,
   startSync,
+  stopExtensionWorker,
   storedSettings,
   tabId,
   test,
@@ -224,25 +225,35 @@ test('popup recovers when the downloads permission request fails', async ({ exte
   await expect(open).toBeEnabled();
 });
 
-test('popup opens the master playlist loaded by a player worker in the default player', async ({ extension }) => {
+async function waitForPlaylists(popup: Page, page: Page) {
+  const key = `manifests-${await tabId(popup, page)}`;
+  await expect
+    .poll(() =>
+      popup.evaluate(async key => (await (globalThis as any).chrome.storage.session.get(key))[key]?.length, key),
+    )
+    .toBe(2);
+  return key;
+}
+
+test('popup recovers a worker-loaded playlist after the extension worker restarts', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls=worker`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
-  expect(await openInPlayer(await openUI(extension, 'popup', page))).toBe(masterPlaylist);
+  const popup = await openUI(extension, 'popup', page);
+  await waitForPlaylists(popup, page);
+  expect((await sendToTab(popup, page, { type: 'GET_STREAM' })).manifests).toEqual([]);
+  await stopExtensionWorker(page, extension.worker);
+  expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 
-test('popup finds a playlist the page loaded before Hare started watching', async ({ extension }) => {
+test('popup finds a playlist from the page without any recorded requests', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
   const popup = await openUI(extension, 'popup', page);
-  const key = `manifests-${await tabId(popup, page)}`;
-  await expect
-    .poll(() =>
-      popup.evaluate(async key => (await (globalThis as any).chrome.storage.local.get(key))[key]?.length, key),
-    )
-    .toBe(2);
-  await popup.evaluate(key => (globalThis as any).chrome.storage.local.remove(key), key);
+  const key = await waitForPlaylists(popup, page);
+  await popup.evaluate(key => (globalThis as any).chrome.storage.session.remove(key), key);
+  await stopExtensionWorker(page, extension.worker);
   expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 

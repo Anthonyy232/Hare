@@ -13,6 +13,7 @@ import {
   sendToTab,
   setSettings,
   startSync,
+  stopExtensionWorker,
   storedSettings,
   test,
   time,
@@ -112,26 +113,7 @@ test('sync recovers buffering after the real extension service worker is termina
       }),
     )
     .toBe('A');
-  const cdp = await extension.context.newCDPSession(a);
-  const versions = new Map<string, { versionId: string; scriptURL: string; runningStatus: string }>();
-  const stoppedVersions = new Set<string>();
-  cdp.on('ServiceWorker.workerVersionUpdated', event => {
-    for (const version of event.versions) {
-      versions.set(version.versionId, version);
-      if (version.runningStatus === 'stopped') stoppedVersions.add(version.versionId);
-    }
-  });
-  await cdp.send('ServiceWorker.enable');
-  await expect
-    .poll(() => [...versions.values()].some(v => v.scriptURL.includes(extension.id) && v.runningStatus === 'running'))
-    .toBe(true);
-  const version = [...versions.values()].find(
-    v => v.scriptURL.includes(extension.id) && v.runningStatus === 'running',
-  )!;
-  stoppedVersions.clear();
-  await cdp.send('ServiceWorker.stopWorker', { versionId: version.versionId });
-  // Chromium can retain the DevTools target while replacing its worker execution context.
-  await expect.poll(() => stoppedVersions.has(version.versionId)).toBe(true);
+  await stopExtensionWorker(a, extension.worker);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('canplay')));
   await expect.poll(() => paused(b)).toBe(false);
   await pause(a);
@@ -142,7 +124,6 @@ test('sync recovers buffering after the real extension service worker is termina
   await seek(a, 20);
   await expect.poll(() => time(b)).toBeCloseTo(20, 1);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(true);
-  await cdp.detach();
 });
 
 test('settings conflicts preserve numeric drafts and discard reloads the saved values', async ({ extension }) => {
