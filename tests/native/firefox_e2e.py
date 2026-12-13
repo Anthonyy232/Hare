@@ -49,7 +49,7 @@ class FirefoxFlows(unittest.TestCase):
         cls.addClassCleanup(cls.driver.quit)
         cls.driver.set_window_size(1100, 900)
         cls.driver.set_script_timeout(15)
-        cls.driver.install_addon(str(xpi), temporary=True)
+        cls.driver.install_web_extension(str(xpi), permanent=False)
         cls.driver.set_context("chrome")
         cls.driver.execute_script("gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), "
                                   "{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()})", BASE + "options.html")

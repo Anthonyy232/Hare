@@ -12,6 +12,7 @@
     "zip": "wxt zip",
     "postinstall": "wxt prepare",
     "test": "vitest run",
+    "benchmark": "npm run build && node tests/benchmark.mjs",
     "test:e2e": "playwright test",
     "pretest:e2e": "npm run build",
     "lint": "biome ci --error-on-warnings && oxlint --type-aware --deny-warnings",
