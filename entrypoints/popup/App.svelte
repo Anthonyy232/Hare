@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { browser } from 'wxt/browser';
   import logo from '../../assets/logo.svg';
+  import { dismissal } from '../../components/dismissal';
   import SpeedControl from '../../components/SpeedControl.svelte';
   import SyncMode from '../../components/SyncMode.svelte';
   import { pollStatus } from '../../components/status-poll';
@@ -24,12 +25,11 @@
   let tabUrl = '';
   let siteLabel = $state('Current tab');
   let siteAction: SiteAction | null = $state(null);
-  let toastTimeout: ReturnType<typeof setTimeout> | undefined;
+  const feedback = dismissal(() => { toast = null; }, TOAST_MS);
 
   function showToast(message: string, error = true) {
-    clearTimeout(toastTimeout);
     toast = { message, error };
-    toastTimeout = setTimeout(() => { toast = null; }, TOAST_MS);
+    feedback.restart();
   }
 
   async function refreshStatus() {

@@ -3,6 +3,7 @@
   import logo from '../../assets/logo.svg';
   import BlacklistEditor from '../../components/BlacklistEditor.svelte';
   import ControllerPreview from '../../components/ControllerPreview.svelte';
+  import { dismissal } from '../../components/dismissal';
   import KeybindEditor from '../../components/KeybindEditor.svelte';
   import { validateBlacklist } from '../../lib/settings/blacklist';
   import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, type Settings } from '../../lib/settings/schema';
@@ -19,12 +20,11 @@
   const validationErrors = $derived.by(() => settings ? validateBlacklist(settings.blacklist) : []);
   let error: string | null = $state(null);
   let conflictWarning = $state(false);
-  let saveFeedbackTimeout: ReturnType<typeof setTimeout> | undefined;
+  const feedback = dismissal(() => { saved = false; }, SAVE_FEEDBACK_MS);
 
   function showSavedFeedback() {
-    clearTimeout(saveFeedbackTimeout);
     saved = true;
-    saveFeedbackTimeout = setTimeout(() => { saved = false; }, SAVE_FEEDBACK_MS);
+    feedback.restart();
   }
 
   function acceptSettings(value: Settings) {
@@ -60,7 +60,7 @@
   function updateSettings(patch: Partial<Settings>) {
     if (!settings) return;
     settings = { ...settings, ...patch };
-    saved = false;
+    feedback.dismiss();
   }
 
   onMount(() => {
@@ -185,7 +185,7 @@
           <KeybindEditor
             bindings={settings.keyBindings}
             onBindingsChange={(keyBindings) => updateSettings({ keyBindings })}
-            onDraftChange={(dirty) => { hasDraftInput = dirty; if (dirty) saved = false; }}
+            onDraftChange={(dirty) => { hasDraftInput = dirty; if (dirty) feedback.dismiss(); }}
           />
         </section>
 

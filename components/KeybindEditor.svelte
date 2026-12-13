@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
   import { ACTIONS, clampBindingValue, isShortcutKey, type KeyBinding } from '../lib/keybinds/key-actions';
+  import { dismissal } from './dismissal';
 
   interface Props {
     bindings: KeyBinding[];
@@ -12,26 +12,20 @@
 
   let editingIndex: number | null = $state(null);
   let errorMessage: string | null = $state(null);
-  let errorTimeout: ReturnType<typeof setTimeout> | undefined;
+  const error = dismissal(() => { errorMessage = null; }, 3000);
 
   function formatKey(key: string): string {
     if (key.startsWith('Key')) return key.slice(3);
     return key;
   }
 
-  function clearError() {
-    clearTimeout(errorTimeout);
-    errorMessage = null;
-  }
-
   function showError(message: string) {
-    clearError();
     errorMessage = message;
-    errorTimeout = setTimeout(clearError, 3000);
+    error.restart();
   }
 
   function startListening(index: number) {
-    clearError();
+    error.dismiss();
     editingIndex = index;
   }
 
@@ -54,7 +48,7 @@
       showError("That key can't be a shortcut. Choose a single key without Ctrl, Alt, Shift, or Command.");
       return;
     }
-    clearError();
+    error.dismiss();
 
     if (event.code === 'Escape') {
       editingIndex = null;
@@ -90,8 +84,6 @@
   function toggleForce(index: number) {
     patch(index, { force: !bindings[index].force });
   }
-
-  onDestroy(() => clearTimeout(errorTimeout));
 </script>
 
 <svelte:window onkeydowncapture={handleKeyDown} />
