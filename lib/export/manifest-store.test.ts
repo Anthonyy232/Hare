@@ -14,6 +14,28 @@ describe('recorded stream manifests', () => {
     vi.restoreAllMocks();
   });
 
+  it('removes persistent stream URLs on update without clearing other settings', async () => {
+    await browser.storage.local.set({ 'manifests-12': ['https://media.test/live.m3u8?sig=old'], speed: 2 });
+    vi.spyOn(browser.webRequest.onCompleted, 'addListener').mockImplementation(() => {});
+    vi.spyOn(browser.webNavigation.onCommitted, 'addListener').mockImplementation(() => {});
+    vi.spyOn(browser.storage.local, 'getKeys').mockImplementation(async () => ['manifests-12', 'speed']);
+    store.registerManifestListeners();
+    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'update', previousVersion: '1.12.0' });
+    expect(await browser.storage.local.get(null)).toEqual({ speed: 2 });
+  });
+
+  it('keeps a failed deletion hidden and retries it before the next worker loads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    store.recordManifest(1, 'https://media.test/live.m3u8');
+    vi.spyOn(browser.storage.session, 'remove').mockRejectedValueOnce(new Error('temporary failure'));
+    store.forgetManifests(1);
+    expect(await store.findManifest(1, [])).toBeNull();
+    store.forgetManifests(1);
+    await store.findManifest(1, []);
+    vi.resetModules();
+    expect(await (await import('./manifest-store')).findManifest(1, [])).toBeNull();
+  });
+
   it('skips repeated storage reads and single-candidate probes across live reloads', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);

@@ -27,7 +27,16 @@ function write(operation: (records: Recordings) => Promise<void>): void {
     .catch(error => logger.error('Could not update recorded stream manifests:', error));
 }
 
+async function clearPersistentManifests(): Promise<void> {
+  const keys = (await browser.storage.local.getKeys()).filter(name => name.startsWith(KEY_PREFIX));
+  if (keys.length) await browser.storage.local.remove(keys);
+}
+
 export function registerManifestListeners(): void {
+  browser.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === 'update')
+      void clearPersistentManifests().catch(error => logger.error('Could not clear persistent stream URLs:', error));
+  });
   browser.webRequest.onCompleted.addListener(({ tabId, url }) => recordManifest(tabId, url), {
     urls: MANIFEST_URL_PATTERNS,
   });
@@ -53,7 +62,10 @@ export function recordManifest(tabId: number, url: string): void {
 export function forgetManifests(tabId: number): void {
   const name = key(tabId);
   write(async records => {
-    if (records.delete(name)) await browser.storage.session.remove(name);
+    if (!records.has(name)) return;
+    records.set(name, []);
+    await browser.storage.session.remove(name);
+    records.delete(name);
   });
 }
 
