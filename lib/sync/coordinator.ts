@@ -61,6 +61,7 @@ export class SyncCoordinator {
   private session: SyncSession | null = null;
   private revision = 0;
   private playbackRevision = 0;
+  private readonly activating = new Map<number, number>();
   private starting: Promise<void> | null = null;
   private teardownDone: Promise<void> = Promise.resolve();
   private driftCheckRunning = false;
@@ -82,6 +83,7 @@ export class SyncCoordinator {
     try {
       await this.starting;
     } finally {
+      this.activating.clear();
       this.starting = null;
     }
   }
@@ -121,7 +123,8 @@ export class SyncCoordinator {
   }
 
   hasVideo(tabId: number, frameId?: number): boolean {
-    return this.sideOf(tabId, frameId) !== null;
+    const pending = this.activating.get(tabId);
+    return (pending !== undefined && (frameId == null || pending === frameId)) || this.sideOf(tabId, frameId) !== null;
   }
 
   handleTabRemoved(tabId: number): void {
@@ -133,8 +136,11 @@ export class SyncCoordinator {
   async handleSyncEvent(fromTabId: number, event: SyncEventPayload, fromFrameId?: number): Promise<void> {
     await this.ready;
     const session = this.session;
-    if (!session || !event || ![event.position, event.timestamp, event.rate].every(Number.isFinite) || event.rate <= 0)
+    if (!session) {
+      if (this.hasVideo(fromTabId, fromFrameId)) this.revision++;
       return;
+    }
+    if (!event || ![event.position, event.timestamp, event.rate].every(Number.isFinite) || event.rate <= 0) return;
     const side = this.sideOf(fromTabId, fromFrameId);
     if (!side) return;
     const target = opposite(side);
@@ -197,7 +203,6 @@ export class SyncCoordinator {
     const ensureCurrent = () => {
       if (revision !== this.revision) throw new Error('Sync startup cancelled.');
     };
-    const activated: Array<{ tabId: number; frameId: number }> = [];
     try {
       await stopped;
       ensureCurrent();
@@ -205,14 +210,13 @@ export class SyncCoordinator {
         for (const frameId of await this.transport.frames(tabId)) {
           ensureCurrent();
           try {
+            this.activating.set(tabId, frameId);
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
-            if (result.success) {
-              activated.push({ tabId, frameId });
-              return { ...result, frameId };
-            }
+            if (result.success) return { ...result, frameId };
           } catch {
             await this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId).catch(() => {});
           }
+          this.activating.delete(tabId);
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
       };
@@ -252,7 +256,9 @@ export class SyncCoordinator {
       );
     } catch (error) {
       await Promise.allSettled(
-        activated.map(({ tabId, frameId }) => this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId)),
+        Array.from(this.activating, ([tabId, frameId]) =>
+          this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId),
+        ),
       );
       throw error;
     }

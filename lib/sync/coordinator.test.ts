@@ -148,6 +148,26 @@ describe('SyncCoordinator', () => {
       expect(coordinator.hasVideo(1, 7)).toBe(true);
     });
 
+    it('cancels pairing when the activated player changes before its partner replies', async () => {
+      const late = Promise.withResolvers<unknown>();
+      mockSendMessage.mockImplementation(async (id: number, message: Message) =>
+        id === 2 && message.type === 'SYNC_ACTIVATE' ? late.promise : respond(id, message),
+      );
+      const rejection = expect(startPair(1, 2, { paused: true })).rejects.toThrow('cancelled');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(coordinator.hasVideo(1, 0)).toBe(true);
+      expect(coordinator.hasVideo(1, 7)).toBe(false);
+      await coordinator.handleSyncEvent(1, event('play'), 0);
+      late.resolve({ success: true, ...position({ paused: true }) });
+      await rejection;
+      expect(
+        sent('SYNC_DEACTIVATE')
+          .map(call => call.tabId)
+          .sort(),
+      ).toEqual([1, 2]);
+      expect(coordinator.hasVideo(1)).toBe(false);
+    });
+
     it('cancels startup and rolls back if stop arrives during activation', async () => {
       const late = Promise.withResolvers<unknown>();
       answer('SYNC_ACTIVATE', () => late.promise);
