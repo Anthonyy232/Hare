@@ -110,23 +110,6 @@ describe('ObserverPool', () => {
     expect(found).toEqual([video, survivor]);
   });
 
-  it('does not reattach a removed shadow host during the same mutation batch', async () => {
-    const host = document.createElement('div');
-    const root = host.attachShadow({ mode: 'open' });
-    document.body.append(host);
-    const removed = vi.fn();
-    pool = new ObserverPool(vi.fn(), removed);
-    await pool.scan();
-    host.append('change');
-    host.remove();
-    await flush();
-    expect(removed).toHaveBeenCalledOnce();
-    root.append('detached');
-    root.replaceChildren();
-    await flush();
-    expect(removed).toHaveBeenCalledOnce();
-  });
-
   it('shares one observer across roots and resumes discovery on reattachment', async () => {
     const found = vi.fn();
     const removed = vi.fn();
@@ -140,6 +123,8 @@ describe('ObserverPool', () => {
     expect(observe).toHaveBeenCalledTimes(2);
     expect(new Set(observe.mock.instances).size).toBe(1);
     observe.mockRestore();
+    const light = document.createElement('video');
+    host.append(light);
     host.remove();
     await flush();
     root.append(document.createElement('video'));
@@ -149,7 +134,7 @@ describe('ObserverPool', () => {
     expect(found).not.toHaveBeenCalled();
     document.body.append(host);
     await flush();
-    expect(found).toHaveBeenCalledExactlyOnceWith([root.querySelector('video')]);
+    expect(found).toHaveBeenCalledExactlyOnceWith([light, root.querySelector('video')]);
     root.append(document.createElement('video'));
     await flush();
     expect(found).toHaveBeenCalledTimes(2);

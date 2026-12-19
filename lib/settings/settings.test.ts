@@ -101,11 +101,12 @@ describe('settings boundary', () => {
     expect(normalizeSettings({ controllerOpacity: -100, controllerButtonSize: 100 }).controllerButtonSize).toBe(24);
   });
   it('does not expose shared defaults to callers', () => {
-    const one = normalizeSettings(null),
-      two = normalizeSettings(null);
+    const original = DEFAULT_SETTINGS.keyBindings[0].key;
+    const one = normalizeSettings(null);
+    const two = normalizeSettings(null);
     one.keyBindings[0].key = 'Changed';
-    expect(two.keyBindings[0].key).toBe('KeyS');
-    expect(DEFAULT_SETTINGS.keyBindings[0].key).toBe('KeyS');
+    expect(two.keyBindings[0].key).toBe(original);
+    expect(DEFAULT_SETTINGS.keyBindings[0].key).toBe(original);
   });
   it('preserves cleared keys and removes ambiguous duplicates', () => {
     const bindings = normalizeKeyBindings(

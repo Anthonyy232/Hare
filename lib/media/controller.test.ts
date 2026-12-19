@@ -31,7 +31,7 @@ describe('controller', () => {
     vi.spyOn(safeMedia, 'setPlaybackRate').mockImplementation(() => {
       throw new Error('Unsupported speed');
     });
-    expect(() => controller.setSpeed(0.07)).not.toThrow();
+    expect(controller.setSpeed(0.07)).toBe(false);
     expect(controller.intendedSpeed).toBe(1);
     expect(listener).not.toHaveBeenCalled();
     expect(osdText()).toBe('Speed control blocked');
@@ -94,9 +94,9 @@ describe('controller', () => {
     const wrapper = parent.querySelector(':scope > hare-controller')!;
     // happy-dom has no layout.
     Object.defineProperty(wrapper, 'offsetParent', { get: () => wrapper.parentElement });
-    const reinsert = vi.spyOn(ResizeObserver.prototype, 'observe');
+    const prepend = vi.spyOn(parent, 'prepend');
     controller.verifyAndRepairPosition();
-    expect(reinsert).not.toHaveBeenCalled();
+    expect(prepend).not.toHaveBeenCalled();
     expect(wrapper.parentElement).toBe(parent);
   });
   it('creates controls only on first interaction, including keyboard focus', () => {
