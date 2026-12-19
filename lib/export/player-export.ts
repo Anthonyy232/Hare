@@ -1,4 +1,4 @@
-import { browser } from 'wxt/browser';
+import { type Browser, browser } from 'wxt/browser';
 import { askEveryFrame, sendToBackground } from '../messaging';
 import type { StreamInfo } from './stream';
 
@@ -13,22 +13,20 @@ function playlist(url: string, title: string, time: number, page: string): strin
 }
 
 async function waitForDownload(id: number): Promise<void> {
-  let changed!: (delta: { id: number; state?: { current?: string } }) => void;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  const check = (state: string | undefined) => {
+    if (state === 'complete') resolve();
+    else if (state !== 'in_progress') reject(new Error('Could not save the playlist.'));
+  };
+  const changed = (delta: Browser.downloads.DownloadDelta) => {
+    if (delta.id === id && delta.state) check(delta.state.current);
+  };
+  browser.downloads.onChanged.addListener(changed);
+  const timeout = setTimeout(() => reject(new Error('Saving the playlist took too long. Try again.')), 30_000);
   try {
-    await new Promise<void>((resolve, reject) => {
-      const check = (state: string | undefined) => {
-        if (state === 'complete') resolve();
-        else if (state !== 'in_progress') reject(new Error('Could not save the playlist.'));
-      };
-      changed = delta => {
-        if (delta.id === id && delta.state) check(delta.state.current);
-      };
-      browser.downloads.onChanged.addListener(changed);
-      timeout = setTimeout(() => reject(new Error('Saving the playlist took too long. Try again.')), 30_000);
-      // Completion can occur before the listener is installed.
-      void browser.downloads.search({ id }).then(items => check(items[0]?.state), reject);
-    });
+    // Completion can occur before the listener is installed.
+    void browser.downloads.search({ id }).then(items => check(items[0]?.state), reject);
+    await promise;
   } finally {
     browser.downloads.onChanged.removeListener(changed);
     clearTimeout(timeout);
@@ -44,9 +42,9 @@ async function playerUrl(tabId: number, media: StreamInfo): Promise<string> {
 }
 
 export async function exportToPlayer(tabId: number): Promise<'opened' | 'saved'> {
-  const media = (await askEveryFrame(tabId, { type: 'GET_STREAM' }))
-    .map(({ reply }) => reply)
-    .find((reply): reply is StreamInfo => reply !== null && !('error' in reply));
+  const media = (await askEveryFrame(tabId, { type: 'GET_STREAM' })).find(
+    (reply): reply is StreamInfo => !('error' in reply),
+  );
   if (!media) throw new Error('This tab has no video that can play outside the browser.');
   const url = await playerUrl(tabId, media);
   const { title = '' } = await browser.tabs.get(tabId);

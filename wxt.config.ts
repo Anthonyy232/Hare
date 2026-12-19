@@ -1,12 +1,20 @@
 import { defineConfig } from 'wxt';
 import { HARE_MATCHES } from './lib/hostname';
 
+const MIN_CHROME = '130';
+const MIN_FIREFOX = '153.0';
+
 export default defineConfig({
   manifestVersion: 3,
   modules: ['@wxt-dev/module-svelte'],
+  vite: ({ browser }) => ({
+    build: {
+      target: browser === 'firefox' ? `firefox${MIN_FIREFOX}` : `chrome${MIN_CHROME}`,
+      modulePreload: { polyfill: false },
+    },
+  }),
   svelte: {
     vite: {
-      // Build templates with DOM nodes, avoiding runtime innerHTML sinks in extension pages.
       compilerOptions: { fragments: 'tree' },
     },
   },
@@ -22,11 +30,11 @@ export default defineConfig({
       'LICENSE',
       'package.json',
       'package-lock.json',
-      'tsconfig.json',
+      'tsconfig*.json',
       'wxt.config.ts',
     ],
   },
-  manifest: {
+  manifest: ({ browser }) => ({
     name: 'Hare',
     permissions: ['storage', 'webNavigation', 'webRequest'],
     optional_permissions: ['downloads', 'downloads.open'],
@@ -42,13 +50,16 @@ export default defineConfig({
         38: 'icons/icon38.png',
       },
     },
-    browser_specific_settings: {
-      gecko: {
-        id: 'hare@anthonyy232.github.io',
-        data_collection_permissions: {
-          required: ['none'],
-        },
-      },
-    },
-  },
+    ...(browser === 'firefox'
+      ? {
+          browser_specific_settings: {
+            gecko: {
+              id: 'hare@anthonyy232.github.io',
+              strict_min_version: MIN_FIREFOX,
+              data_collection_permissions: { required: ['none'] },
+            },
+          },
+        }
+      : { minimum_chrome_version: MIN_CHROME }),
+  }),
 });

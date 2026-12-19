@@ -21,7 +21,6 @@
         const params = new URLSearchParams(location.search);
         if (params.has('visual')) document.getElementById('test-video').src = '/motion.webm';
         if (params.has('hls')) {
-          // Players load the master playlist, then a variant, and play through MediaSource. Twitch's loads them in a worker.
           const load = `fetch('${location.origin}/master.m3u8').then(() => fetch('${location.origin}/variant.m3u8'))`;
           if (params.get('hls') === 'worker') new Worker(URL.createObjectURL(new Blob([load])));
           else new Function(load)();

@@ -1,29 +1,26 @@
 import type { StreamInfo } from './export/stream';
 import type {
   DriftCorrectPayload,
+  PlaybackPoint,
   SyncCandidate,
   SyncEventPayload,
-  SyncPausePayload,
-  SyncPlayPayload,
   SyncPositionResponse,
-  SyncRatePayload,
-  SyncSeekPayload,
   SyncStatusResponse,
 } from './sync/types';
 
 export type HareMessage =
   | { type: 'GET_PAGE_CONTEXT' }
-  | { type: 'GET_STATUS' }
+  | { type: 'GET_STATUS'; poll?: boolean }
   | { type: 'SET_SPEED'; payload: number }
   | { type: 'GET_STREAM' }
   | { type: 'FIND_MANIFEST'; payload: { tabId: number; manifests: string[] } }
   | { type: 'SYNC_ACTIVATE' }
   | { type: 'SYNC_DEACTIVATE' }
   | { type: 'SYNC_EVENT'; payload: SyncEventPayload }
-  | { type: 'SYNC_PAUSE'; payload: SyncPausePayload }
-  | { type: 'SYNC_PLAY'; payload: SyncPlayPayload }
-  | { type: 'SYNC_SEEK'; payload: SyncSeekPayload }
-  | { type: 'SYNC_RATE'; payload: SyncRatePayload }
+  | { type: 'SYNC_PAUSE'; payload: { position?: number; buffering?: boolean } }
+  | { type: 'SYNC_PLAY'; payload: { from?: PlaybackPoint } }
+  | { type: 'SYNC_SEEK'; payload: { position: number } }
+  | { type: 'SYNC_RATE'; payload: { rate: number } }
   | { type: 'SYNC_DRIFT_CORRECT'; payload: DriftCorrectPayload }
   | { type: 'SYNC_GET_POSITION' }
   | { type: 'GET_SYNC_CANDIDATES' }
@@ -41,7 +38,7 @@ export type FailureReply = { success: false; error: string };
 export interface Replies {
   GET_PAGE_CONTEXT: { hostname: string };
   GET_STATUS: { speeds: number[] };
-  SET_SPEED: Ack;
+  SET_SPEED: Ack | null;
   FIND_MANIFEST: { url: string | null };
   GET_STREAM: StreamInfo | null;
   SYNC_ACTIVATE: SyncPositionResponse & Done;

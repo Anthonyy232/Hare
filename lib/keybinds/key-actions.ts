@@ -70,8 +70,7 @@ export function isShortcutKey(event: KeyboardEvent): boolean {
     !event.altKey &&
     !event.metaKey &&
     !event.shiftKey &&
-    // Modifier keys themselves: Linux AltGr sets no flag; OS is the Windows/Super key in older Firefox.
-    !/^(Control|Alt|Meta|Shift|OS)/.test(event.code)
+    !/^(Control|Alt|Meta|Shift)/.test(event.code)
   );
 }
 

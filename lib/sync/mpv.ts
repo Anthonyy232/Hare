@@ -20,7 +20,7 @@ interface MpvState {
 interface MpvEvents {
   file: string | null;
   seq: number;
-  events: Array<{ action: SyncEventPayload['action']; position: number; rate: number }>;
+  events: Array<Omit<SyncEventPayload, 'timestamp'>>;
 }
 
 export class MpvClient implements SyncPlayer {

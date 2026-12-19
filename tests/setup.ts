@@ -1,3 +1,9 @@
+import { scheduler } from 'node:timers/promises';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+
+Object.assign(globalThis, { scheduler });
+fakeBrowser.dom.openOrClosedShadowRoot = element => element.shadowRoot;
+
 // happy-dom does not implement the browser idle callback API.
 globalThis.requestIdleCallback ??= callback =>
   window.setTimeout(() => callback({ didTimeout: false, timeRemaining: () => 50 }), 0);

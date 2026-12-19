@@ -3,9 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import tempfile
 import unittest
-import zipfile
 
 from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
@@ -18,6 +16,7 @@ from selenium.webdriver.support.ui import Select, WebDriverWait
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = "http://127.0.0.1:41739/video.html"
+MPV_PORT = "42730"
 ADDON = "hare@anthonyy232.github.io"
 UUID = "38dbb782-5110-4b7c-aa92-632754cf63cf"
 BASE = f"moz-extension://{UUID}/"
@@ -32,24 +31,17 @@ class FirefoxFlows(unittest.TestCase):
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(cls.server.wait, timeout=10)
         cls.addClassCleanup(cls.server.terminate)
-        cls.temp = tempfile.TemporaryDirectory(prefix="hare-firefox-")
-        cls.addClassCleanup(cls.temp.cleanup)
-        xpi = Path(cls.temp.name) / "hare.xpi"
-        build = ROOT / ".output/firefox-mv3"
-        with zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as archive:
-            for path in build.rglob("*"):
-                if path.is_file():
-                    archive.write(path, path.relative_to(build))
         options = Options()
         if os.environ.get("FIREFOX_BINARY"):
             options.binary_location = os.environ["FIREFOX_BINARY"]
         options.set_preference("extensions.webextensions.uuids", json.dumps({ADDON: UUID}))
+        options.set_preference("network.security.ports.banned", MPV_PORT)
         # Firefox requires system access to navigate to extension pages.
         cls.driver = webdriver.Firefox(options=options, service=Service(service_args=["--allow-system-access"]))
         cls.addClassCleanup(cls.driver.quit)
         cls.driver.set_window_size(1100, 900)
         cls.driver.set_script_timeout(15)
-        cls.driver.install_addon(str(xpi), temporary=True)
+        cls.driver.install_web_extension(str(ROOT / ".output/firefox-mv3"), permanent=False)
         cls.driver.set_context("chrome")
         cls.driver.execute_script("gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), "
                                   "{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()})", BASE + "options.html")
@@ -199,20 +191,22 @@ class FirefoxFlows(unittest.TestCase):
         self.until(lambda: self.count() == 1)
         self.d.switch_to.window(self.options_handle)
         self.button("Reset to defaults").click()
-        self.d.switch_to.alert.accept()
+        WebDriverWait(self.d, 12).until(EC.alert_is_present()).accept()
         self.until(lambda: self.field("Target speed for Reset speed").get_attribute("value") == "1")
         self.d.switch_to.window(video)
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("r")
         self.until(lambda: self.media("v.playbackRate") == 1)
 
-    def test_closed_shadow_media(self):
+    def test_closed_shadow_media_after_a_large_subtree(self):
         self.video("?empty")
         self.d.execute_script("""
-            const host = document.createElement('div');
+            const section = document.createElement('section');
+            section.innerHTML = '<div></div>'.repeat(35000);
+            const host = section.appendChild(document.createElement('div'));
             window.closedPlayer = host.attachShadow({mode: 'closed'});
             window.closedPlayer.innerHTML = '<div><video controls src="/media.wav"></video></div>';
-            document.body.append(host);
+            document.body.append(section);
         """)
         self.until(lambda: self.d.execute_script("return !!window.closedPlayer.querySelector('hare-controller')"))
         self.css("h1").click()

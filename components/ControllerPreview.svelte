@@ -1,13 +1,13 @@
 <script lang="ts">
-  import controllerCSS from '../assets/controller.css?raw';
+  import controllerCSS from '../assets/controller.css?inline';
   import { ACTIONS } from '../lib/keybinds/key-actions';
-  import { applyAppearance, createControllerView } from '../lib/media/controller-view';
+  import { appendControls, applyAppearance, createControllerView } from '../lib/media/controller-view';
   import { formatSpeed, SPEED } from '../lib/speed';
 
   let { opacity, size, startHidden }: { opacity: number; size: number; startHidden: boolean } = $props();
   let expanded = $state(false);
 
-  function preview(node: HTMLDivElement, values: { opacity: number; size: number; expanded: boolean }) {
+  function preview(node: HTMLDivElement) {
     const shadow = node.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = `${controllerCSS}
@@ -16,14 +16,13 @@
       .hare-controls { display: var(--preview-controls) !important; }
     `;
     const { controllerEl: controller, speedDisplay } = createControllerView();
+    appendControls(controller);
     speedDisplay.textContent = formatSpeed(SPEED.DEFAULT);
     shadow.append(style, controller);
-    function update(value: typeof values) {
-      applyAppearance(controller, value.expanded ? 1 : value.opacity, value.size);
-      controller.style.setProperty('--preview-controls', value.expanded ? 'flex' : 'none');
-    }
-    update(values);
-    return { update };
+    $effect(() => {
+      applyAppearance(controller, expanded ? 1 : opacity, size);
+      controller.style.setProperty('--preview-controls', expanded ? 'flex' : 'none');
+    });
   }
 </script>
 
@@ -36,7 +35,7 @@
     </div>
   </div>
   <div class="preview-frame" role="img" aria-label={`Controller preview: ${expanded ? 'expanded at full opacity' : `at rest at ${Math.round(opacity * 100)}% opacity`}, ${size} pixel button size`}>
-    <div class="preview-overlay" aria-hidden="true" inert use:preview={{ opacity, size, expanded }}></div>
+    <div class="preview-overlay" aria-hidden="true" inert {@attach preview}></div>
   </div>
   <p>{startHidden ? `Starts hidden. Use the ${ACTIONS.display.label} shortcut to reveal it.` : 'Hover or focus the controller to reveal its buttons at full opacity.'}</p>
 </div>

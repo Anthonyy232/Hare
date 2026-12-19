@@ -15,6 +15,7 @@ import {
   sendToTab,
   setSettings,
   startSync,
+  stopExtensionWorker,
   storedSettings,
   tabId,
   test,
@@ -133,6 +134,48 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
+test('forwards a click over an expanded cross-origin player and retires its buttons on blur', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('.hare-speed')).toBeVisible();
+  await page.evaluate(() => {
+    const iframe = document.querySelector('iframe')!;
+    window.addEventListener('message', event => {
+      if (event.source === iframe.contentWindow && event.data?.__hareHitmap) {
+        iframe.dataset.buttons = String(event.data.buttons.length);
+      }
+    });
+  });
+  await frame.locator('.hare-speed').focus();
+  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', /^[1-9]/);
+  const button = await frame.getByRole('button', { name: 'Increase speed', exact: true }).boundingBox();
+  const clickOverlay = () =>
+    page.evaluate(
+      ({ x, y, width, height }) =>
+        document.body.dispatchEvent(
+          new MouseEvent('click', { clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true }),
+        ),
+      button!,
+    );
+  expect(await clickOverlay()).toBe(false);
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  await frame.locator('input').focus();
+  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', '0');
+  expect(await clickOverlay()).toBe(true);
+});
+
+test('retry in the popup discovers a silently attached player immediately', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?empty');
+  const popup = await openUI(extension, 'popup', page);
+  const retry = popup.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector('h1')!.attachShadow({ mode: 'closed' }).append(document.createElement('video'));
+  });
+  await retry.click();
+  await expect(popup.locator('.player-count')).toHaveText('1 player', { timeout: 3000 });
+});
+
 test('controller buttons expand on keyboard focus and hidden display can be restored', async ({ extension }) => {
   const page = await openVideo(extension.context);
   await page.locator('.hare-speed').focus();
@@ -149,7 +192,7 @@ const masterPlaylist =
 async function openInPlayer(popup: Page): Promise<string> {
   // The downloads permission prompt can't be accepted in automation.
   await popup.evaluate(() => {
-    const api = (globalThis as any).browser;
+    const api = (globalThis as any).browser ?? (globalThis as any).chrome;
     api.permissions.request = async () => true;
     api.downloads = {
       onChanged: { addListener() {}, removeListener() {} },
@@ -172,7 +215,7 @@ test('popup recovers when the downloads permission request fails', async ({ exte
   const page = await openVideo(extension.context);
   const popup = await openUI(extension, 'popup', page);
   await popup.evaluate(() => {
-    (globalThis as any).browser.permissions.request = async () => {
+    (globalThis as any).chrome.permissions.request = async () => {
       throw new Error('Permission unavailable');
     };
   });
@@ -182,25 +225,35 @@ test('popup recovers when the downloads permission request fails', async ({ exte
   await expect(open).toBeEnabled();
 });
 
-test('popup opens the master playlist loaded by a player worker in the default player', async ({ extension }) => {
+async function waitForPlaylists(popup: Page, page: Page) {
+  const key = `manifests-${await tabId(popup, page)}`;
+  await expect
+    .poll(() =>
+      popup.evaluate(async key => (await (globalThis as any).chrome.storage.session.get(key))[key]?.length, key),
+    )
+    .toBe(2);
+  return key;
+}
+
+test('popup recovers a worker-loaded playlist after the extension worker restarts', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls=worker`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
-  expect(await openInPlayer(await openUI(extension, 'popup', page))).toBe(masterPlaylist);
+  const popup = await openUI(extension, 'popup', page);
+  await waitForPlaylists(popup, page);
+  expect((await sendToTab(popup, page, { type: 'GET_STREAM' })).manifests).toEqual([]);
+  await stopExtensionWorker(page, extension.worker);
+  expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 
-test('popup finds a playlist the page loaded before Hare started watching', async ({ extension }) => {
+test('popup finds a playlist from the page without any recorded requests', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
   const popup = await openUI(extension, 'popup', page);
-  const key = `manifests-${await tabId(popup, page)}`;
-  await expect
-    .poll(() =>
-      popup.evaluate(async key => (await (globalThis as any).chrome.storage.local.get(key))[key]?.length, key),
-    )
-    .toBe(2);
-  await popup.evaluate(key => (globalThis as any).chrome.storage.local.remove(key), key);
+  const key = await waitForPlaylists(popup, page);
+  await popup.evaluate(key => (globalThis as any).chrome.storage.session.remove(key), key);
+  await stopExtensionWorker(page, extension.worker);
   expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 
@@ -396,9 +449,17 @@ test('settings save failure keeps the draft editable and retry succeeds', async 
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('alert')).toContainText('Storage temporarily unavailable');
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+  const warning = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await warning;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
 });
 
 test('popup restores an excluded site and its embedded media while preserving other settings', async ({
@@ -627,7 +688,7 @@ test('a failed refresh clears the unavailable sync pair', async ({ extension }) 
   const start = popup.getByRole('button', { name: 'Start sync', exact: true });
   await expect(start).toBeEnabled();
   await popup.evaluate(() => {
-    const runtime = (globalThis as any).browser.runtime;
+    const runtime = (globalThis as any).chrome.runtime;
     const send = runtime.sendMessage.bind(runtime);
     runtime.sendMessage = (message: { type: string }) =>
       message.type === 'GET_SYNC_CANDIDATES' ? Promise.reject(new Error('offline')) : send(message);

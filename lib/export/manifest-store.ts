@@ -5,17 +5,26 @@ import { isManifestUrl, MANIFEST_URL_PATTERNS, withoutReloadParams } from './man
 const KEY_PREFIX = 'manifests-';
 const MAX_MANIFESTS = 20;
 const key = (tabId: number) => KEY_PREFIX + tabId;
+type Recordings = Map<string, string[]>;
+let recordings: Promise<Recordings> | undefined;
 let writes = Promise.resolve();
 
-// Local storage survives updates: Firefox can keep pre-update pages running after their
-// performance resource lists have filled up, leaving these records as the only source.
-async function manifests(tabId: number): Promise<string[]> {
-  const stored = await browser.storage.local.get<Record<string, string[] | undefined>>(key(tabId));
-  return stored[key(tabId)] ?? [];
+function loadRecordings(): Promise<Recordings> {
+  recordings ??= browser.storage.session.get<Record<string, string[]>>(null).then(
+    stored => new Map(Object.entries(stored).filter(([name]) => name.startsWith(KEY_PREFIX))),
+    error => {
+      recordings = undefined;
+      throw error;
+    },
+  );
+  return recordings;
 }
 
-function write(operation: () => Promise<void>): void {
-  writes = writes.then(operation).catch(error => logger.error('Could not update recorded stream manifests:', error));
+function write(operation: (records: Recordings) => Promise<void>): void {
+  writes = writes
+    .then(loadRecordings)
+    .then(operation)
+    .catch(error => logger.error('Could not update recorded stream manifests:', error));
 }
 
 export function registerManifestListeners(): void {
@@ -26,47 +35,71 @@ export function registerManifestListeners(): void {
     if (frameId === 0) forgetManifests(tabId);
   });
   browser.tabs.onRemoved.addListener(forgetManifests);
-  browser.runtime.onStartup.addListener(forgetAllManifests);
 }
 
 export function recordManifest(tabId: number, url: string): void {
   if (tabId < 0 || !isManifestUrl(url)) return;
   const manifest = withoutReloadParams(url);
-  write(async () => {
-    const urls = await manifests(tabId);
-    if (!urls.includes(manifest))
-      await browser.storage.local.set({ [key(tabId)]: [...urls, manifest].slice(-MAX_MANIFESTS) });
+  const name = key(tabId);
+  write(async records => {
+    const urls = records.get(name) ?? [];
+    if (urls.includes(manifest)) return;
+    const next = [...urls, manifest].slice(-MAX_MANIFESTS);
+    await browser.storage.session.set({ [name]: next });
+    records.set(name, next);
   });
 }
 
 export function forgetManifests(tabId: number): void {
-  write(() => browser.storage.local.remove(key(tabId)));
+  const name = key(tabId);
+  write(async records => {
+    if (records.delete(name)) await browser.storage.session.remove(name);
+  });
 }
 
-/** Tab ids start over when the browser restarts. */
-export function forgetAllManifests(): void {
-  write(async () => {
-    const stored = await browser.storage.local.get(null);
-    await browser.storage.local.remove(Object.keys(stored).filter(name => name.startsWith(KEY_PREFIX)));
-  });
+const MASTER_TAG = /<MPD\b|^#EXT-X-(?:STREAM-INF|MEDIA|I-FRAME-STREAM-INF|SESSION-DATA|SESSION-KEY):/m;
+const MEDIA_TAG = /^#EXT(?:INF|-X-(?:TARGETDURATION|MEDIA-SEQUENCE|PLAYLIST-TYPE)):/m;
+
+async function classifyPlaylist(response: Response): Promise<boolean | undefined> {
+  if (!response.ok || !response.body) {
+    await response.body?.cancel();
+    return;
+  }
+  const decoder = new TextDecoder();
+  let tail = '';
+  for await (const chunk of response.body) {
+    const text = tail + decoder.decode(chunk, { stream: true });
+    if (MASTER_TAG.test(text)) return true;
+    if (MEDIA_TAG.test(text)) return false;
+    tail = text.slice(-'#EXT-X-I-FRAME-STREAM-INF:'.length);
+  }
+}
+
+async function isMaster(url: string, signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(url, { signal, headers: { Range: 'bytes=0-127' } });
+    const master = await classifyPlaylist(response);
+    if (master !== undefined) return master;
+    if (response.status !== 206 && ![400, 403, 416].includes(response.status)) return false;
+    return (await classifyPlaylist(await fetch(url, { signal }))) ?? false;
+  } catch {
+    return false;
+  }
 }
 
 export async function findManifest(tabId: number, pageManifests: string[]): Promise<string | null> {
   await writes;
-  const urls = [...new Set([...pageManifests.map(withoutReloadParams), ...(await manifests(tabId))])].slice(
-    -MAX_MANIFESTS,
-  );
-  const texts = await Promise.all(
-    urls.map(async url => {
-      try {
-        return await (await fetch(url, { signal: AbortSignal.timeout(2500) })).text();
-      } catch {
-        return '';
-      }
-    }),
-  );
-  // HLS players request single-quality playlists after the master listing all qualities.
-  return (
-    urls.findLast((_, i) => texts[i].includes('#EXT-X-STREAM-INF') || texts[i].includes('<MPD')) ?? urls.at(-1) ?? null
-  );
+  const stored = (await loadRecordings()).get(key(tabId)) ?? [];
+  const urls = [...new Set([...pageManifests, ...stored])].slice(-MAX_MANIFESTS);
+  if (urls.length < 2) return urls[0] ?? null;
+  const stop = new AbortController();
+  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(2500)]);
+  const masters = urls.map(url => isMaster(url, signal));
+  for (let i = urls.length - 1; i >= 0; i--) {
+    if (await masters[i]) {
+      stop.abort();
+      return urls[i];
+    }
+  }
+  return urls.at(-1) ?? null;
 }

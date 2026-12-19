@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import type { KeyBinding } from '../keybinds/key-actions';
 import { includeSite, isBlacklisted, validateBlacklist } from './blacklist';
-import { DEFAULT_SETTINGS } from './schema';
+import { DEFAULT_SETTINGS, SETTINGS_STORAGE_KEY } from './schema';
 import { allowSite, loadSettings, normalizeSettings, saveSettings, siteBlock, watchSettings } from './settings';
 
 const normalizeKeyBindings = (keyBindings: unknown): KeyBinding[] => normalizeSettings({ keyBindings }).keyBindings;
@@ -52,6 +52,22 @@ describe('stored key bindings', () => {
 describe('settings boundary', () => {
   beforeEach(() => fakeBrowser.reset());
 
+  it('ignores unrelated and unchanged keys and restores defaults on removal', async () => {
+    const changed = vi.fn();
+    const unwatch = watchSettings(changed);
+    const oldValue = { enabled: false };
+    try {
+      const event = fakeBrowser.storage.sync.onChanged;
+      await event.trigger({ other: { oldValue } });
+      await event.trigger({ [SETTINGS_STORAGE_KEY]: { oldValue, newValue: { ...oldValue } } });
+      expect(changed).not.toHaveBeenCalled();
+      await event.trigger({ [SETTINGS_STORAGE_KEY]: { oldValue } });
+      expect(changed).toHaveBeenCalledExactlyOnceWith(DEFAULT_SETTINGS);
+    } finally {
+      unwatch();
+    }
+  });
+
   it('reads defaults from empty storage, then persists normalized settings until unwatch', async () => {
     expect(await loadSettings()).toEqual(DEFAULT_SETTINGS);
     const changed = vi.fn();
@@ -85,11 +101,12 @@ describe('settings boundary', () => {
     expect(normalizeSettings({ controllerOpacity: -100, controllerButtonSize: 100 }).controllerButtonSize).toBe(24);
   });
   it('does not expose shared defaults to callers', () => {
-    const one = normalizeSettings(null),
-      two = normalizeSettings(null);
+    const original = DEFAULT_SETTINGS.keyBindings[0].key;
+    const one = normalizeSettings(null);
+    const two = normalizeSettings(null);
     one.keyBindings[0].key = 'Changed';
-    expect(two.keyBindings[0].key).toBe('KeyS');
-    expect(DEFAULT_SETTINGS.keyBindings[0].key).toBe('KeyS');
+    expect(two.keyBindings[0].key).toBe(original);
+    expect(DEFAULT_SETTINGS.keyBindings[0].key).toBe(original);
   });
   it('preserves cleared keys and removes ambiguous duplicates', () => {
     const bindings = normalizeKeyBindings(

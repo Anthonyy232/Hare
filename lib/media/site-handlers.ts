@@ -179,9 +179,7 @@ const genericHandler: SiteHandler = {
         '.player-wrapper, .video-player, .html5-video-player,' +
         '[data-player], [data-testid*="player"], [data-testid*="video"]',
     );
-    if (container) return container;
-    const parent = video.parentElement;
-    return parent && getComputedStyle(parent).position !== 'static' ? parent : null;
+    return container ?? video.parentElement;
   },
   shouldIgnoreVideo: () => false,
 };

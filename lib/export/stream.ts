@@ -1,5 +1,6 @@
+import { isHarePage } from '../hostname';
 import { safeMedia } from '../media/safe-media';
-import { isManifestUrl } from './manifest-url';
+import { isManifestUrl, withoutReloadParams } from './manifest-url';
 
 export interface StreamInfo {
   src: string | null;
@@ -10,14 +11,19 @@ export interface StreamInfo {
 }
 
 export function describeStream(media: HTMLMediaElement): StreamInfo {
+  const src = isHarePage(media.currentSrc) ? media.currentSrc : null;
+  const encrypted = media.mediaKeys != null;
+  const manifests = new Set<string>();
+  if (!src && !encrypted) {
+    for (const { name } of performance.getEntriesByType('resource')) {
+      if (isManifestUrl(name)) manifests.add(withoutReloadParams(name));
+    }
+  }
   return {
-    src: /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null,
+    src,
     page: location.href,
-    encrypted: media.mediaKeys != null,
+    encrypted,
     time: Number.isFinite(media.duration) ? safeMedia.getCurrentTime(media) : 0,
-    manifests: performance
-      .getEntriesByType('resource')
-      .map(entry => entry.name)
-      .filter(isManifestUrl),
+    manifests: [...manifests],
   };
 }

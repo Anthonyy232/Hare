@@ -29,6 +29,7 @@ jobs:
           PR_TITLE: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.title || '' }}
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test
+      - run: HARE_QUICK=1 node tests/benchmark.mjs
       - name: Rebuild the Firefox package from its source archive with the AGENTS.md build steps
         run: |
           npm run zip -- -b firefox
