@@ -38,7 +38,7 @@ describe('SyncEndpoint', () => {
   it('reports the chosen speed while the media runs a rate correction', async () => {
     const controller = createController(HTMLMediaElement.HAVE_FUTURE_DATA, 1.5);
     controller.media.playbackRate = 1.52;
-    expect(await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller])).toMatchObject({
+    expect(await endpoint.activate(async () => [controller])).toMatchObject({
       success: true,
       playbackRate: 1.5,
     });
@@ -51,7 +51,7 @@ describe('SyncEndpoint', () => {
   ])('fails to activate with only %s media', async (_, prepare, readyState) => {
     const controller = createController(readyState);
     prepare(controller);
-    expect(await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller])).toEqual({
+    expect(await endpoint.activate(async () => [controller])).toEqual({
       success: false,
       error: 'This tab has no media.',
     });
@@ -59,20 +59,20 @@ describe('SyncEndpoint', () => {
   });
 
   it('fails a sync command that arrives before activation', async () => {
-    expect(await endpoint.handle({ type: 'SYNC_SEEK', payload: { position: 5 } }, () => [])).toEqual({
+    expect(await endpoint.handle({ type: 'SYNC_SEEK', payload: { position: 5 } })).toEqual({
       success: false,
     });
   });
 
   it("tells a null position apart from a message that isn't sync's", async () => {
-    expect(endpoint.handle({ type: 'GET_STATUS' }, () => [])).toBeUndefined();
-    expect(await endpoint.handle({ type: 'SYNC_GET_POSITION' }, () => [])).toBeNull();
+    expect(endpoint.handle({ type: 'GET_STATUS' })).toBeUndefined();
+    expect(await endpoint.handle({ type: 'SYNC_GET_POSITION' })).toBeNull();
   });
 
   it('needs no keepalive messages on Chromium', async () => {
     vi.stubEnv('BROWSER', 'chrome');
     const controller = createController(HTMLMediaElement.HAVE_FUTURE_DATA);
-    await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller]);
+    await endpoint.activate(async () => [controller]);
     vi.advanceTimersByTime(300_000);
     expect(browser.runtime.sendMessage).not.toHaveBeenCalled();
   });
@@ -80,8 +80,8 @@ describe('SyncEndpoint', () => {
   it('keeps the Firefox event page awake only while paired', async () => {
     vi.stubEnv('BROWSER', 'firefox');
     const controller = createController(HTMLMediaElement.HAVE_FUTURE_DATA);
-    await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller]);
-    await endpoint.handle({ type: 'SYNC_ACTIVATE' }, () => [controller]);
+    await endpoint.activate(async () => [controller]);
+    await endpoint.activate(async () => [controller]);
     vi.advanceTimersByTime(20_000);
     expect(browser.runtime.sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'GET_SYNC_STATUS' });
     vi.advanceTimersByTime(20_000);

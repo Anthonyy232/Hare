@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
 import { ContentScriptContext } from '#imports';
+import { MediaRegistry } from './media/registry';
 import { safeMedia } from './media/safe-media';
 import { startPageSession } from './page-session';
 import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
@@ -66,6 +67,21 @@ describe('boot', () => {
     expect(lookup).not.toHaveBeenCalled();
     clock.mockReturnValue(15_000);
     expect(await status(true)).toEqual({ speeds: [2, 1] });
+  });
+
+  it('does not pair a player when deactivation overtakes a slow scan', async () => {
+    await boot('localhost');
+    Object.defineProperty(document.querySelector('video')!, 'readyState', { value: HTMLMediaElement.HAVE_FUTURE_DATA });
+    const scan = Promise.withResolvers<void>();
+    vi.spyOn(MediaRegistry.prototype, 'rescan').mockReturnValueOnce(scan.promise);
+    const send = (type: string) =>
+      new Promise(resolve => void fakeBrowser.runtime.onMessage.trigger({ type }, {}, resolve));
+    const activation = send('SYNC_ACTIVATE');
+    await send('SYNC_DEACTIVATE');
+    scan.resolve();
+    expect(await activation).toMatchObject({ success: false });
+    expect(await send('SYNC_GET_POSITION')).toBeNull();
+    expect(await send('SYNC_ACTIVATE')).toMatchObject({ success: true });
   });
 
   it('reports a rejected speed and still updates the other players', async () => {

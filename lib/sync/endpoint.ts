@@ -12,6 +12,7 @@ function notifyBackground(
 }
 
 export class SyncEndpoint {
+  private activationRevision = 0;
   private agent: SyncAgent | null = null;
   private keepAlive?: ReturnType<typeof setInterval>;
 
@@ -19,10 +20,8 @@ export class SyncEndpoint {
     return this.agent?.media === media;
   }
 
-  handle(message: HareMessage, findControllers: () => SyncedController[]): Promise<Reply<HareMessage>> | undefined {
+  handle(message: HareMessage): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
-      case 'SYNC_ACTIVATE':
-        return Promise.resolve(this.activate(findControllers()));
       case 'SYNC_DEACTIVATE':
         this.deactivate(false);
         return Promise.resolve({ success: true });
@@ -35,6 +34,7 @@ export class SyncEndpoint {
   }
 
   deactivate(notifyCoordinator: boolean): void {
+    this.activationRevision++;
     if (!this.agent) return;
     clearInterval(this.keepAlive);
     this.agent.destroy();
@@ -42,8 +42,11 @@ export class SyncEndpoint {
     if (notifyCoordinator) notifyBackground({ type: 'STOP_SYNC' });
   }
 
-  private activate(controllers: SyncedController[]): Replies['SYNC_ACTIVATE'] | FailureReply {
+  async activate(findControllers: () => Promise<SyncedController[]>): Promise<Replies['SYNC_ACTIVATE'] | FailureReply> {
     this.deactivate(false);
+    const revision = this.activationRevision;
+    const controllers = await findControllers();
+    if (revision !== this.activationRevision) return { success: false, error: 'Sync startup cancelled.' };
     const controller = primaryMedia(
       controllers.filter(({ media }) => media.isConnected && media.readyState >= HTMLMediaElement.HAVE_METADATA),
     );

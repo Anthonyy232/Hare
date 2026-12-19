@@ -94,9 +94,13 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         const media = primaryMedia(connectedControllers())?.media;
         return media ? describeStream(media) : null;
       }
+      case 'SYNC_ACTIVATE':
+        return sync.activate(async () => {
+          await running?.registry.rescan();
+          return connectedControllers();
+        });
       default:
-        if (message.type === 'SYNC_ACTIVATE') await running?.registry.rescan();
-        return sync.handle(message, connectedControllers) ?? { success: false, error: 'Unknown message type' };
+        return sync.handle(message) ?? { success: false, error: 'Unknown message type' };
     }
   };
   const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {

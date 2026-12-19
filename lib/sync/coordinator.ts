@@ -197,18 +197,22 @@ export class SyncCoordinator {
     const ensureCurrent = () => {
       if (revision !== this.revision) throw new Error('Sync startup cancelled.');
     };
-    const attempted: Array<{ tabId: number; frameId: number }> = [];
+    const activated: Array<{ tabId: number; frameId: number }> = [];
     try {
       await stopped;
       ensureCurrent();
       const activate = async (tabId: number) => {
         for (const frameId of await this.transport.frames(tabId)) {
           ensureCurrent();
-          attempted.push({ tabId, frameId });
           try {
             const result = await this.transport.send(tabId, { type: 'SYNC_ACTIVATE' }, frameId);
-            if (result.success) return { ...result, frameId };
-          } catch {}
+            if (result.success) {
+              activated.push({ tabId, frameId });
+              return { ...result, frameId };
+            }
+          } catch {
+            await this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId).catch(() => {});
+          }
         }
         throw new Error('A selected tab has no available media. Reload it and refresh the tab list.');
       };
@@ -248,7 +252,7 @@ export class SyncCoordinator {
       );
     } catch (error) {
       await Promise.allSettled(
-        attempted.map(({ tabId, frameId }) => this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId)),
+        activated.map(({ tabId, frameId }) => this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId)),
       );
       throw error;
     }

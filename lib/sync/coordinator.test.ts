@@ -10,15 +10,13 @@ type Message = { type: string; payload?: any };
 
 const mockSendMessage = vi.fn();
 vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(mockSendMessage);
-const frameIds = new Map<number, number>();
-vi.spyOn(browser.webNavigation, 'getAllFrames').mockImplementation(
-  async ({ tabId }) => [{ frameId: frameIds.get(tabId) ?? 0 }] as never,
-);
+const frameIds = new Map<number, number[]>();
 vi.spyOn(browser.tabs, 'get').mockImplementation(
   async id => ({ id, title: `Tab ${id}`, url: 'https://example.com/' }) as never,
 );
 
 const transport = createTransport(new MpvClient({ onEvent: () => {}, onFileChanged: () => {} }));
+vi.spyOn(transport, 'frames').mockImplementation(async tabId => frameIds.get(tabId) ?? [0]);
 const activations = new Map<number, SyncPositionResponse>();
 
 function position(overrides: Partial<SyncPositionResponse> = {}): SyncPositionResponse {
@@ -121,7 +119,7 @@ describe('SyncCoordinator', () => {
       expect(coordinator.getStatus().active).toBe(false);
     });
 
-    it('rolls back both frames after a partial failure, including a late activation', async () => {
+    it('rolls back a late activation without messaging the frame that declined', async () => {
       const late = Promise.withResolvers<unknown>();
       mockSendMessage.mockImplementation(async (tabId, message) => {
         if (message.type !== 'SYNC_ACTIVATE') return respond(tabId, message);
@@ -134,10 +132,20 @@ describe('SyncCoordinator', () => {
       late.resolve({ success: true, ...position() });
       await rejection;
       expect(coordinator.getStatus().active).toBe(false);
-      expect(sent('SYNC_DEACTIVATE').map(call => [call.tabId, call.frameId])).toEqual([
-        [1, 0],
-        [2, 0],
-      ]);
+      expect(sent('SYNC_DEACTIVATE')).toEqual([{ tabId: 2, frameId: 0 }]);
+    });
+
+    it('deactivates a timed-out frame even when a later frame pairs successfully', async () => {
+      frameIds.set(1, [0, 7]);
+      mockSendMessage.mockImplementation(async (tabId, message, { frameId }) => {
+        if (tabId === 1 && frameId === 0 && message.type === 'SYNC_ACTIVATE') return new Promise(() => {});
+        return respond(tabId, message);
+      });
+      const paired = startPair(1, 2);
+      await vi.advanceTimersByTimeAsync(2500);
+      await paired;
+      expect(sent('SYNC_DEACTIVATE')).toEqual([{ tabId: 1, frameId: 0 }]);
+      expect(coordinator.hasVideo(1, 7)).toBe(true);
     });
 
     it('cancels startup and rolls back if stop arrives during activation', async () => {
@@ -300,7 +308,7 @@ describe('SyncCoordinator', () => {
     });
 
     it('does not relay events from unsynced frames in a synced tab', async () => {
-      frameIds.set(2, 7);
+      frameIds.set(2, [7]);
       await startPair(1, 2);
       mockSendMessage.mockClear();
       await coordinator.handleSyncEvent(1, event('pause'), 99);
