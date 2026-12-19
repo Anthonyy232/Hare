@@ -125,7 +125,7 @@ export class SyncCoordinator {
   }
 
   handleTabRemoved(tabId: number): void {
-    if (this.session && (this.session.videoA.tabId === tabId || this.session.videoB.tabId === tabId)) {
+    if (this.hasVideo(tabId)) {
       void this.stop(`tab ${tabId} was closed`);
     }
   }
@@ -227,6 +227,7 @@ export class SyncCoordinator {
         { type: 'SYNC_RATE', payload: { rate: a.playbackRate } },
         b.frameId,
       );
+      ensureCurrent();
       if (!rateReply.success) throw new Error('The second player could not match the playback speed.');
       if (a.paused !== b.paused) {
         const stateReply = await this.transport.send(
@@ -264,7 +265,6 @@ export class SyncCoordinator {
       nudgeStep: DEFAULT_NUDGE_STEP,
       bufferingSide: null,
     };
-    this.sendFailures.clear();
     this.startDriftCorrection();
     void this.persistSession();
     if (a.buffering) void this.handleBufferingStart('A', positionA);
@@ -284,7 +284,7 @@ export class SyncCoordinator {
     this.session = null;
     this.sendFailures.clear();
 
-    const pending: Promise<unknown>[] = [this.teardownDone, this.clearPersistedSession()];
+    const pending: Promise<unknown>[] = [this.teardownDone, this.persistSession()];
     if (session) {
       for (const { tabId, frameId } of [session.videoA, session.videoB]) {
         pending.push(this.transport.send(tabId, { type: 'SYNC_DEACTIVATE' }, frameId));
@@ -450,17 +450,14 @@ export class SyncCoordinator {
   }
 
   private persistSession(): Promise<void> {
-    const snapshot = structuredClone(this.session!);
+    const snapshot = structuredClone(this.session);
     this.storageWrites = this.storageWrites
-      .then(() => browser.storage.session.set({ [STORAGE_KEY]: snapshot }))
+      .then(() =>
+        snapshot
+          ? browser.storage.session.set({ [STORAGE_KEY]: snapshot })
+          : browser.storage.session.remove(STORAGE_KEY),
+      )
       .catch(error => logger.error('Failed to persist sync session:', error));
-    return this.storageWrites;
-  }
-
-  private clearPersistedSession(): Promise<void> {
-    this.storageWrites = this.storageWrites
-      .then(() => browser.storage.session.remove(STORAGE_KEY))
-      .catch(error => logger.error('Failed to clear persisted sync session:', error));
     return this.storageWrites;
   }
 }

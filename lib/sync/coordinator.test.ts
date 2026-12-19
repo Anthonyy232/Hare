@@ -73,6 +73,7 @@ describe('SyncCoordinator', () => {
     vi.useFakeTimers();
     fakeBrowser.storage.resetState();
     frameIds.clear();
+    activations.clear();
     mockSendMessage.mockReset();
     mockSendMessage.mockImplementation(async (tabId: number, message: Message) => respond(tabId, message));
     coordinator = new SyncCoordinator(transport);
@@ -151,6 +152,18 @@ describe('SyncCoordinator', () => {
       await stopped;
       expect(coordinator.getStatus().active).toBe(false);
       expect(sent('SYNC_DEACTIVATE').map(call => call.tabId)).toEqual([1, 2]);
+    });
+
+    it('leaves playback alone when stopped while matching the second player speed', async () => {
+      const rate = Promise.withResolvers<{ success: true }>();
+      answer('SYNC_RATE', () => rate.promise);
+      const rejected = expect(startPair(1, 2, { playbackRate: 1.5 }, { paused: true })).rejects.toThrow('cancelled');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_RATE')).toHaveLength(1);
+      const stopped = coordinator.stop('user stopped sync');
+      rate.resolve({ success: true });
+      await Promise.all([stopped, rejected]);
+      expect(sent('SYNC_PLAY')).toEqual([]);
     });
 
     it("matches B to A's speed and play state before syncing", async () => {

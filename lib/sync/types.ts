@@ -27,36 +27,18 @@ export interface SyncCandidate {
   videoCount: number;
 }
 
-export interface SyncEventPayload {
+export interface SyncEventPayload extends PlaybackPoint {
   action: 'pause' | 'play' | 'seek' | 'buffering_start' | 'buffering_end' | 'ratechange';
-  position: number;
-  timestamp: number;
-  rate: number;
 }
 
-interface PlaybackPoint {
+export interface PlaybackPoint {
   position: number;
   rate: number;
   timestamp: number;
-}
-
-export interface SyncPausePayload {
-  position?: number;
-  buffering?: boolean;
-}
-export interface SyncPlayPayload {
-  from?: PlaybackPoint;
-}
-export interface SyncSeekPayload {
-  position: number;
-}
-export interface SyncRatePayload {
-  rate: number;
 }
 
 export type DriftCorrectPayload =
-  | { method: 'seek'; position: number }
-  | { method: 'rate'; rateFactor: number; durationMs: number };
+  { method: 'seek'; position: number } | { method: 'rate'; rateFactor: number; durationMs: number };
 
 export interface SyncPositionResponse {
   currentTime: number;

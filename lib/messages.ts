@@ -1,13 +1,10 @@
 import type { StreamInfo } from './export/stream';
 import type {
   DriftCorrectPayload,
+  PlaybackPoint,
   SyncCandidate,
   SyncEventPayload,
-  SyncPausePayload,
-  SyncPlayPayload,
   SyncPositionResponse,
-  SyncRatePayload,
-  SyncSeekPayload,
   SyncStatusResponse,
 } from './sync/types';
 
@@ -20,10 +17,10 @@ export type HareMessage =
   | { type: 'SYNC_ACTIVATE' }
   | { type: 'SYNC_DEACTIVATE' }
   | { type: 'SYNC_EVENT'; payload: SyncEventPayload }
-  | { type: 'SYNC_PAUSE'; payload: SyncPausePayload }
-  | { type: 'SYNC_PLAY'; payload: SyncPlayPayload }
-  | { type: 'SYNC_SEEK'; payload: SyncSeekPayload }
-  | { type: 'SYNC_RATE'; payload: SyncRatePayload }
+  | { type: 'SYNC_PAUSE'; payload: { position?: number; buffering?: boolean } }
+  | { type: 'SYNC_PLAY'; payload: { from?: PlaybackPoint } }
+  | { type: 'SYNC_SEEK'; payload: { position: number } }
+  | { type: 'SYNC_RATE'; payload: { rate: number } }
   | { type: 'SYNC_DRIFT_CORRECT'; payload: DriftCorrectPayload }
   | { type: 'SYNC_GET_POSITION' }
   | { type: 'GET_SYNC_CANDIDATES' }
