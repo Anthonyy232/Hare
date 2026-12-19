@@ -15,7 +15,6 @@ export default defineConfig({
   }),
   svelte: {
     vite: {
-      // Build templates with DOM nodes, avoiding runtime innerHTML sinks in extension pages.
       compilerOptions: { fragments: 'tree' },
     },
   },
@@ -31,7 +30,7 @@ export default defineConfig({
       'LICENSE',
       'package.json',
       'package-lock.json',
-      'tsconfig.json',
+      'tsconfig*.json',
       'wxt.config.ts',
     ],
   },

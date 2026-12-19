@@ -95,16 +95,14 @@
   {/if}
   <ul class="shortcut-list" aria-label="Keyboard shortcuts">
     {#each bindings as binding, index}
-      {@const action = ACTIONS[binding.action]}
+      {const action = $derived(ACTIONS[binding.action])}
       <li class="shortcut-row">
         <h3>{action.label}</h3>
         <div class="shortcut-field">
           <span class="field-label" aria-hidden="true">Shortcut</span>
           <div class="key-cell">
             <button
-              class="key-btn field"
-              class:listening={editingIndex === index}
-              class:unbound={!binding.key && editingIndex !== index}
+              class={['key-btn field', { unbound: !binding.key && editingIndex !== index }]}
               onclick={() => startListening(index)}
               onblur={() => { editingIndex = null; }}
               aria-label={`Change shortcut for ${action.label}`}
@@ -166,7 +164,7 @@
   .key-btn, .value-input { min-height: 2.25rem; font: 600 0.8125rem var(--font-mono); }
   .key-btn { flex: 1; min-width: 0; padding: 0.375rem 0.625rem; border-bottom-width: 3px; overflow-wrap: anywhere; }
   .key-btn:hover { border-color: var(--color-accent-line); }
-  .key-btn.listening { color: #fff; border-color: var(--color-accent-fill-hover); background: var(--color-accent-fill); }
+  .key-btn[aria-pressed="true"] { color: #fff; border-color: var(--color-accent-fill-hover); background: var(--color-accent-fill); }
   .key-btn.unbound { color: var(--color-text-muted); border-style: dashed; }
   .key-clear { display: grid; place-items: center; width: 1.75rem; height: 2.25rem; flex-shrink: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--color-text-muted); }
   .key-clear:hover:not(:disabled) { color: var(--color-danger-text); background: var(--color-danger-soft); }

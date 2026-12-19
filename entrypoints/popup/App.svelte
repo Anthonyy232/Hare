@@ -146,7 +146,7 @@
     </button>
   </header>
 
-  <main class:compact={syncExpanded}>
+  <main class={{ compact: syncExpanded }}>
     {#if loading}
       <p class="hint" role="status">Connecting to this tab…</p>
     {:else if error}
@@ -194,7 +194,7 @@
   {/if}
 
   {#if toast}
-    <div class="toast" class:error={toast.error} role={toast.error ? 'alert' : 'status'}>{toast.message}</div>
+    <div class="toast" role={toast.error ? 'alert' : 'status'}>{toast.message}</div>
   {/if}
 </div>
 
@@ -266,5 +266,5 @@
     font-weight: 500;
     z-index: 100;
   }
-  .toast.error { background: var(--color-danger); color: #fff; }
+  .toast[role="alert"] { background: var(--color-danger); color: #fff; }
 </style>
