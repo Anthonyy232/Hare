@@ -5,8 +5,6 @@ export const IN_SYNC_SECONDS = 0.05;
 export const DEFAULT_NUDGE_STEP = 0.1;
 export const NUDGE_STEPS: readonly number[] = [0.01, 0.05, DEFAULT_NUDGE_STEP, 0.5];
 
-export const KEEPALIVE_PORT = 'sync-keepalive';
-
 export interface SyncedVideo {
   tabId: number;
   frameId: number;

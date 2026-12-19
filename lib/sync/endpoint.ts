@@ -1,24 +1,19 @@
-import { type Browser, browser } from 'wxt/browser';
 import { logger } from '../logger';
 import { primaryMedia } from '../media/detector';
 import type { FailureReply, HareMessage, Replies, Reply } from '../messages';
 import { sendToBackground } from '../messaging';
 import { SyncAgent, type SyncedController } from './agent';
 import { isSyncCommand, runSyncCommand } from './commands';
-import { KEEPALIVE_PORT } from './types';
 
-// Reopen the port before Chrome's five-minute cap closes it, and ping before the worker goes idle.
-const KEEPALIVE_RECONNECT_MS = 240_000;
-const KEEPALIVE_PING_MS = 20_000;
-
-function notifyBackground(message: Extract<HareMessage, { type: 'STOP_SYNC' | 'SYNC_EVENT' }>): void {
+function notifyBackground(
+  message: Extract<HareMessage, { type: 'STOP_SYNC' | 'SYNC_EVENT' | 'GET_SYNC_STATUS' }>,
+): void {
   sendToBackground(message).catch(error => logger.debug('Sync notification failed:', error));
 }
 
 export class SyncEndpoint {
   private agent: SyncAgent | null = null;
-  private port: Browser.runtime.Port | null = null;
-  private timers: ReturnType<typeof setInterval>[] = [];
+  private keepAlive?: ReturnType<typeof setInterval>;
 
   isFor(media: HTMLMediaElement): boolean {
     return this.agent?.media === media;
@@ -41,9 +36,9 @@ export class SyncEndpoint {
 
   deactivate(notifyCoordinator: boolean): void {
     if (!this.agent) return;
+    clearInterval(this.keepAlive);
     this.agent.destroy();
     this.agent = null;
-    this.stopKeepAlive();
     if (notifyCoordinator) notifyBackground({ type: 'STOP_SYNC' });
   }
 
@@ -56,42 +51,10 @@ export class SyncEndpoint {
     this.agent = new SyncAgent(controller, event => {
       notifyBackground({ type: 'SYNC_EVENT', payload: event });
     });
-    this.startKeepAlive();
-    return { success: true, ...this.agent.getPosition(), playbackRate: controller.intendedSpeed };
-  }
-
-  private startKeepAlive(): void {
-    this.openPort();
-    this.timers = [
-      setInterval(() => this.openPort(), KEEPALIVE_RECONNECT_MS),
-      setInterval(() => {
-        try {
-          this.port?.postMessage({ type: 'PING' });
-        } catch {
-          this.port = null;
-        }
-      }, KEEPALIVE_PING_MS),
-    ];
-  }
-
-  private openPort(): void {
-    this.port?.disconnect();
-    try {
-      const port = browser.runtime.connect({ name: KEEPALIVE_PORT });
-      port.onDisconnect.addListener(() => {
-        if (this.port === port) this.port = null;
-      });
-      this.port = port;
-    } catch {
-      // Throws once an update invalidates this context.
-      this.port = null;
+    // Firefox suspends the background page after 30 seconds even while it polls the players.
+    if (import.meta.env.BROWSER === 'firefox') {
+      this.keepAlive = setInterval(() => notifyBackground({ type: 'GET_SYNC_STATUS' }), 20_000);
     }
-  }
-
-  private stopKeepAlive(): void {
-    for (const timer of this.timers) clearInterval(timer);
-    this.timers = [];
-    this.port?.disconnect();
-    this.port = null;
+    return { success: true, ...this.agent.getPosition(), playbackRate: controller.intendedSpeed };
   }
 }

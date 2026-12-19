@@ -11,7 +11,7 @@
   import type { Settings } from '../../lib/settings/schema';
   import { allowSite, loadSettings, type SiteAction, siteBlock, watchSettings } from '../../lib/settings/settings';
   import { clampSpeed, sameSpeed } from '../../lib/speed';
-  import { getTabMedia, type MediaSummary, mediaSummary, setTabSpeed } from '../../lib/tab-media';
+  import { getTabMedia, type MediaSummary, setTabSpeed } from '../../lib/tab-media';
 
   const TOAST_MS = 4000;
   let status: MediaSummary | null = $state(null);
@@ -52,10 +52,9 @@
         nextSiteAction = block.action;
         throw new Error(block.reason);
       }
-      const frames = await getTabMedia(tabId, polling);
-      const result = mediaSummary(frames);
-      if (!result.videoCount) {
-        nextHint = frames.length ? 'Start a video, or enable audio control in Settings.' : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
+      const result = await getTabMedia(tabId, polling);
+      if (!result?.videoCount) {
+        nextHint = result ? 'Start a video, or enable audio control in Settings.' : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
         throw new Error('No media detected');
       }
       status = result;
