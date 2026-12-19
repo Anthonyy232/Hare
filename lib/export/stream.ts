@@ -1,3 +1,4 @@
+import { isHarePage } from '../hostname';
 import { safeMedia } from '../media/safe-media';
 import { isManifestUrl, withoutReloadParams } from './manifest-url';
 
@@ -10,7 +11,7 @@ export interface StreamInfo {
 }
 
 export function describeStream(media: HTMLMediaElement): StreamInfo {
-  const src = /^(https?|file):/.test(media.currentSrc) ? media.currentSrc : null;
+  const src = isHarePage(media.currentSrc) ? media.currentSrc : null;
   const encrypted = media.mediaKeys != null;
   const manifests = new Set<string>();
   if (!src && !encrypted) {

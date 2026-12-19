@@ -39,8 +39,6 @@ export class VideoController implements PointerTarget {
 
   private readonly wrapper = document.createElement(CONTROLLER_TAG);
   private readonly view = createControllerView();
-  private readonly controllerEl = this.view.controllerEl;
-  private readonly speedDisplay = this.view.speedDisplay;
   private controls?: HTMLSpanElement;
   private readonly osdEl = document.createElement('div');
   private readonly listeners = new AbortController();
@@ -82,17 +80,17 @@ export class VideoController implements PointerTarget {
     this.wrapper.id = this.id;
 
     const { signal } = this.listeners;
-    this.speedDisplay.addEventListener('pointerdown', this.handleDragStart, { signal });
+    this.view.speedDisplay.addEventListener('pointerdown', this.handleDragStart, { signal });
     this.updateSpeedDisplay();
 
-    this.controllerEl.addEventListener('mouseenter', this.expand, { signal });
-    this.controllerEl.addEventListener('focusin', this.expand, { signal });
-    applyAppearance(this.controllerEl, this.settings.controllerOpacity, this.settings.controllerButtonSize);
+    this.view.controllerEl.addEventListener('mouseenter', this.expand, { signal });
+    this.view.controllerEl.addEventListener('focusin', this.expand, { signal });
+    applyAppearance(this.view.controllerEl, this.settings.controllerOpacity, this.settings.controllerButtonSize);
     this.renderVisibility();
 
     this.osdEl.className = 'hare-osd';
     this.osdEl.setAttribute('role', 'status');
-    shadow.append(this.controllerEl, this.osdEl);
+    shadow.append(this.view.controllerEl, this.osdEl);
 
     media.addEventListener('ratechange', this.handleRateChange, { capture: true, signal });
     const handleSourceChange = () => {
@@ -130,7 +128,7 @@ export class VideoController implements PointerTarget {
     const { controllerButtonSize, controllerOpacity } = this.settings;
     this.settings = settings;
     if (controllerOpacity !== settings.controllerOpacity || controllerButtonSize !== settings.controllerButtonSize) {
-      applyAppearance(this.controllerEl, settings.controllerOpacity, settings.controllerButtonSize);
+      applyAppearance(this.view.controllerEl, settings.controllerOpacity, settings.controllerButtonSize);
       if (controllerButtonSize !== settings.controllerButtonSize) this.scheduleResize();
     }
   }
@@ -213,7 +211,7 @@ export class VideoController implements PointerTarget {
 
   private updateSpeedDisplay(): void {
     const text = formatSpeed(this.speed);
-    if (this.speedDisplay.textContent !== text) this.speedDisplay.textContent = text;
+    if (this.view.speedDisplay.textContent !== text) this.view.speedDisplay.textContent = text;
   }
 
   private showOSD(message: string): void {
@@ -254,13 +252,13 @@ export class VideoController implements PointerTarget {
   }
 
   private renderVisibility(): void {
-    this.controllerEl.classList.toggle('hidden', this.hidden);
+    this.view.controllerEl.classList.toggle('hidden', this.hidden);
     this.controls?.querySelector('[data-action="display"]')?.setAttribute('aria-pressed', String(this.hidden));
   }
 
   private expand = (): void => {
     if (!this.controls) {
-      this.controls = appendControls(this.controllerEl);
+      this.controls = appendControls(this.view.controllerEl);
       this.renderVisibility();
       this.controls.addEventListener(
         'click',
@@ -446,12 +444,12 @@ export class VideoController implements PointerTarget {
 
   private fitWidth({ minX, maxX }: PlayerBox): void {
     const width = Math.max(0, maxX - minX - BOUNDARY_PADDING * 2);
-    this.controllerEl.style.setProperty('--hare-max-width', `${width}px`);
+    this.view.controllerEl.style.setProperty('--hare-max-width', `${width}px`);
   }
 
   private getClampedBounds({ minX, minY, maxX, maxY, scaleX, scaleY }: PlayerBox): Bounds {
     const padding = BOUNDARY_PADDING;
-    const controllerRect = this.controllerEl.getBoundingClientRect();
+    const controllerRect = this.view.controllerEl.getBoundingClientRect();
     return {
       minX: minX + padding,
       maxX: Math.max(minX + padding, maxX - controllerRect.width / scaleX - padding),
@@ -480,15 +478,15 @@ export class VideoController implements PointerTarget {
     if (!box) return;
     event.preventDefault();
     event.stopPropagation();
-    this.speedDisplay.setPointerCapture(event.pointerId);
+    this.view.speedDisplay.setPointerCapture(event.pointerId);
     const listeners = new AbortController();
     const { signal } = listeners;
     window.addEventListener('blur', this.handleDragEnd, { signal });
-    this.speedDisplay.addEventListener('pointermove', this.handleDragMove, { signal });
+    this.view.speedDisplay.addEventListener('pointermove', this.handleDragMove, { signal });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      this.speedDisplay.addEventListener(type, this.handleDragEnd, { signal });
+      this.view.speedDisplay.addEventListener(type, this.handleDragEnd, { signal });
     }
-    this.controllerEl.classList.add('dragging');
+    this.view.controllerEl.classList.add('dragging');
     this.fitWidth(box);
     this.drag = {
       listeners,
@@ -528,7 +526,7 @@ export class VideoController implements PointerTarget {
     if (event instanceof PointerEvent && event.pointerId !== pointerId) return;
     this.drag = null;
     listeners.abort();
-    this.controllerEl.classList.remove('dragging');
-    if (this.speedDisplay.hasPointerCapture(pointerId)) this.speedDisplay.releasePointerCapture(pointerId);
+    this.view.controllerEl.classList.remove('dragging');
+    if (this.view.speedDisplay.hasPointerCapture(pointerId)) this.view.speedDisplay.releasePointerCapture(pointerId);
   };
 }

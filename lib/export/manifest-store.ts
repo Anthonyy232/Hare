@@ -65,20 +65,13 @@ async function classifyPlaylist(response: Response): Promise<boolean | undefined
     await response.body?.cancel();
     return;
   }
-  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let tail = '';
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      const text = tail + decoder.decode(value, { stream: true });
-      if (MASTER_TAG.test(text)) return true;
-      if (MEDIA_TAG.test(text)) return false;
-      tail = text.slice(-'#EXT-X-I-FRAME-STREAM-INF:'.length);
-    }
-  } finally {
-    await reader.cancel();
+  for await (const chunk of response.body) {
+    const text = tail + decoder.decode(chunk, { stream: true });
+    if (MASTER_TAG.test(text)) return true;
+    if (MEDIA_TAG.test(text)) return false;
+    tail = text.slice(-'#EXT-X-I-FRAME-STREAM-INF:'.length);
   }
 }
 

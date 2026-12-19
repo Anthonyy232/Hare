@@ -1,5 +1,5 @@
 import { askEveryFrame } from './messaging';
-import { sameSpeed } from './speed';
+import { SPEED, sameSpeed } from './speed';
 
 export interface MediaSummary {
   videoCount: number;
@@ -11,7 +11,7 @@ export async function getTabMedia(tabId: number, poll = false): Promise<MediaSum
   const replies = await askEveryFrame(tabId, { type: 'GET_STATUS', poll });
   if (!replies.length) return null;
   const speeds = replies.flatMap(reply => ('error' in reply ? [] : reply.speeds));
-  const currentSpeed = speeds[0] ?? 1;
+  const currentSpeed = speeds[0] ?? SPEED.DEFAULT;
   return {
     videoCount: speeds.length,
     currentSpeed,
