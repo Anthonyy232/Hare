@@ -67,7 +67,7 @@ export class ObserverPool {
     let start = performance.now();
     for (const media of scanMediaTree(roots, this.includeAudio, shadow => this.attach(shadow))) {
       if (media.length) this.onMediaFound(media);
-      if (typeof globalThis.scheduler?.yield === 'function' && performance.now() - start >= SCAN_BUDGET_MS) {
+      if (performance.now() - start >= SCAN_BUDGET_MS) {
         await scheduler.yield();
         if (this.stopped) return;
         start = performance.now();

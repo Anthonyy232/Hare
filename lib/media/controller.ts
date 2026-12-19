@@ -78,14 +78,7 @@ export class VideoController implements PointerTarget {
     this.targetSpeed = safeMedia.getPlaybackRate(media);
 
     const shadow = this.wrapper.attachShadow({ mode: 'open' });
-    // Firefox content scripts throw "Accessing from Xray wrapper" here: https://bugzilla.mozilla.org/show_bug.cgi?id=1411641
-    try {
-      shadow.adoptedStyleSheets = [getStyleSheet()];
-    } catch {
-      const style = document.createElement('style');
-      style.textContent = controllerCSS;
-      shadow.append(style);
-    }
+    shadow.adoptedStyleSheets = [getStyleSheet()];
     this.wrapper.id = this.id;
 
     const { signal } = this.listeners;

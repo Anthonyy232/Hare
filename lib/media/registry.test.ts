@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS } from '../settings/schema';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
@@ -15,7 +14,6 @@ const handler: SiteHandler = {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-  vi.spyOn(browser.dom, 'openOrClosedShadowRoot').mockImplementation(element => element.shadowRoot);
   invalidated.mockClear();
   document.body.innerHTML = '<div><video></video><audio></audio></div>';
 });

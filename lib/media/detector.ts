@@ -1,5 +1,4 @@
 import { browser } from 'wxt/browser';
-import { logger } from '../logger';
 import { CONTROLLER_TAG } from './controller-view';
 
 const SHADOW_HOST = /^(?:article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span)$/;
@@ -11,18 +10,7 @@ export function getShadowRoot(element: Element): ShadowRoot | null {
   // Firefox exposes closed roots as an element property in content scripts.
   if ('openOrClosedShadowRoot' in element) return element.openOrClosedShadowRoot as ShadowRoot | null;
   if (!(element instanceof HTMLElement)) return null;
-  const open = element.shadowRoot;
-  if (open) return open;
-  const getClosed = browser.dom?.openOrClosedShadowRoot;
-  if (getClosed) {
-    try {
-      return getClosed(element);
-    } catch (error) {
-      logger.debug('Extension shadow root API failed:', error);
-    }
-  }
-
-  return null;
+  return element.shadowRoot ?? browser.dom.openOrClosedShadowRoot(element);
 }
 
 export function* scanMediaTree(

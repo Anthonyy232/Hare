@@ -192,7 +192,7 @@ const masterPlaylist =
 async function openInPlayer(popup: Page): Promise<string> {
   // The downloads permission prompt can't be accepted in automation.
   await popup.evaluate(() => {
-    const api = (globalThis as any).browser;
+    const api = (globalThis as any).browser ?? (globalThis as any).chrome;
     api.permissions.request = async () => true;
     api.downloads = {
       onChanged: { addListener() {}, removeListener() {} },
@@ -215,7 +215,7 @@ test('popup recovers when the downloads permission request fails', async ({ exte
   const page = await openVideo(extension.context);
   const popup = await openUI(extension, 'popup', page);
   await popup.evaluate(() => {
-    (globalThis as any).browser.permissions.request = async () => {
+    (globalThis as any).chrome.permissions.request = async () => {
       throw new Error('Permission unavailable');
     };
   });
@@ -449,9 +449,17 @@ test('settings save failure keeps the draft editable and retry succeeds', async 
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('alert')).toContainText('Storage temporarily unavailable');
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+  const warning = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await warning;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
 });
 
 test('popup restores an excluded site and its embedded media while preserving other settings', async ({
@@ -680,7 +688,7 @@ test('a failed refresh clears the unavailable sync pair', async ({ extension }) 
   const start = popup.getByRole('button', { name: 'Start sync', exact: true });
   await expect(start).toBeEnabled();
   await popup.evaluate(() => {
-    const runtime = (globalThis as any).browser.runtime;
+    const runtime = (globalThis as any).chrome.runtime;
     const send = runtime.sendMessage.bind(runtime);
     runtime.sendMessage = (message: { type: string }) =>
       message.type === 'GET_SYNC_CANDIDATES' ? Promise.reject(new Error('offline')) : send(message);

@@ -28,7 +28,6 @@ async function boot(hostname: string | undefined) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   fakeBrowser.reset();
-  vi.spyOn(browser.dom, 'openOrClosedShadowRoot').mockImplementation(element => element.shadowRoot);
   pageContext = Promise.withResolvers();
   vi.spyOn(browser.runtime, 'sendMessage').mockImplementation(() => pageContext.promise);
   document.body.innerHTML = '<video></video>';
@@ -61,10 +60,10 @@ describe('boot', () => {
     const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     expect(await status()).toEqual({ speeds: [1] });
     host.attachShadow({ mode: 'open' }).append(document.createElement('video'));
-    vi.mocked(browser.dom.openOrClosedShadowRoot).mockClear();
+    const lookup = vi.spyOn(browser.dom, 'openOrClosedShadowRoot');
     document.querySelector('video')!.playbackRate = 2;
     expect(await status(true)).toEqual({ speeds: [2] });
-    expect(browser.dom.openOrClosedShadowRoot).not.toHaveBeenCalled();
+    expect(lookup).not.toHaveBeenCalled();
     clock.mockReturnValue(15_000);
     expect(await status(true)).toEqual({ speeds: [2, 1] });
   });
