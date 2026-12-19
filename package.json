@@ -3,6 +3,6 @@
   "private": true,
   "license": "GPL-3.0-only",
   "dependencies": {
-    "playwright": "1.65.1"
+    "playwright": "1.66.1"
   }
 }
