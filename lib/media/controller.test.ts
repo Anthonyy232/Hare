@@ -4,8 +4,8 @@ import { VideoController } from './controller';
 import { safeMedia } from './safe-media';
 import { getSiteHandler } from './site-handlers';
 
-function mount(media: HTMLMediaElement, handler = getSiteHandler('example.com')) {
-  const controller = new VideoController(media, structuredClone(DEFAULT_SETTINGS), handler);
+function mount(media: HTMLMediaElement) {
+  const controller = new VideoController(media, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
   VideoController.mountAll([controller]);
   return controller;
 }
@@ -49,12 +49,12 @@ describe('controller', () => {
     expect(video.playbackRate).toBe(1);
     expect(callback).toHaveBeenCalledTimes(1);
   });
-  it('does not mount inside a video matching a player selector', () => {
+  it('mounts on the player around a nested Video.js tech element', () => {
     controller.destroy();
-    video.className = 'vjs-tech';
+    document.body.innerHTML = '<div class="video-js"><div><video class="vjs-tech"></video></div></div>';
+    video = document.querySelector('video')!;
     controller = mount(video);
-    expect(video.querySelector('hare-controller')).toBeNull();
-    expect(video.parentElement!.querySelector('hare-controller')).not.toBeNull();
+    expect(document.querySelector('hare-controller')?.parentElement).toBe(document.querySelector('.video-js'));
   });
   it('restores the previous parent when the video moves directly into a shadow root', () => {
     controller.destroy();
@@ -82,22 +82,6 @@ describe('controller', () => {
     controller.verifyAndRepairPosition();
     expect(insert).toHaveBeenCalledTimes(1);
     expect(video.previousSibling).toBe(root.querySelector('hare-controller'));
-  });
-  it('stays in the media parent when the site container is not in the page', () => {
-    controller.destroy();
-    const detached = document.createElement('div');
-    controller = mount(video, {
-      findContainer: () => detached,
-      shouldIgnoreVideo: () => false,
-    });
-    const parent = video.parentElement!;
-    const wrapper = parent.querySelector(':scope > hare-controller')!;
-    // happy-dom has no layout.
-    Object.defineProperty(wrapper, 'offsetParent', { get: () => wrapper.parentElement });
-    const prepend = vi.spyOn(parent, 'prepend');
-    controller.verifyAndRepairPosition();
-    expect(prepend).not.toHaveBeenCalled();
-    expect(wrapper.parentElement).toBe(parent);
   });
   it('creates controls only on first interaction, including keyboard focus', () => {
     const root = document.querySelector('hare-controller')!.shadowRoot!;

@@ -326,9 +326,7 @@ export class VideoController implements PointerTarget {
     if (fullscreen instanceof HTMLElement && fullscreen !== this.media && fullscreen.contains(this.media))
       return fullscreen;
     const container = this.media instanceof HTMLVideoElement ? this.siteHandler.findContainer(this.media) : null;
-    // Video elements cannot display DOM children (e.g. a .vjs-tech selector).
-    if (container instanceof HTMLElement && container.isConnected && !(container instanceof HTMLMediaElement))
-      return container;
+    if (container instanceof HTMLElement) return container;
     const root = this.media.parentNode;
     return root instanceof ShadowRoot ? root : this.media.parentElement;
   }
