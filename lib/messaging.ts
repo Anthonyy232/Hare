@@ -19,10 +19,8 @@ export async function withTimeout<T>(request: Promise<T>, timeoutMs = 2500): Pro
   }
 }
 
-export function sendToTab<M extends HareMessage>(tabId: number, message: M, frameId?: number): Promise<Reply<M>> {
-  const request =
-    frameId == null ? browser.tabs.sendMessage(tabId, message) : browser.tabs.sendMessage(tabId, message, { frameId });
-  return withTimeout(request as Promise<Reply<M>>);
+export function sendToTab<M extends HareMessage>(tabId: number, message: M, frameId: number): Promise<Reply<M>> {
+  return withTimeout(browser.tabs.sendMessage<M, Reply<M>>(tabId, message, { frameId }));
 }
 
 // After an extension update, sendMessage throws synchronously in old content scripts; async turns that into a rejection.
@@ -42,14 +40,9 @@ export async function getFrameIds(tabId: number): Promise<number[]> {
 export async function askEveryFrame<M extends HareMessage>(
   tabId: number,
   message: M,
-): Promise<Array<{ frameId: number; reply: Reply<M> }>> {
+): Promise<NonNullable<Reply<M>>[]> {
   const replies = await Promise.all(
-    (await getFrameIds(tabId)).map(frameId =>
-      sendToTab(tabId, message, frameId).then(
-        reply => ({ frameId, reply }),
-        () => null,
-      ),
-    ),
+    (await getFrameIds(tabId)).map(frameId => sendToTab(tabId, message, frameId).catch(() => null)),
   );
-  return replies.filter(reply => reply !== null);
+  return replies.filter(reply => reply != null);
 }

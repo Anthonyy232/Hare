@@ -7,8 +7,6 @@ describe('background worker', () => {
     fakeBrowser.reset();
     const registrations = [
       fakeBrowser.runtime.onMessage,
-      fakeBrowser.runtime.onConnect,
-      fakeBrowser.runtime.onStartup,
       fakeBrowser.tabs.onRemoved,
       fakeBrowser.webRequest.onCompleted,
       fakeBrowser.webNavigation.onCommitted,

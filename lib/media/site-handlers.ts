@@ -64,7 +64,9 @@ const RULES: readonly SiteRule[] = [
     minHeight: 100,
     // `.vjs-tech` marks the video itself, so its parent is the player.
     fallback: video =>
-      video.closest('.vjs-tech')?.parentElement ?? video.closest('.webPlayerContainer') ?? video.parentElement,
+      video.closest('.vjs-tech')?.parentElement ??
+      video.parentElement?.closest('.webPlayerContainer') ??
+      video.parentElement,
   },
   {
     domains: ['disneyplus.com', 'hulu.com', 'hotstar.com'],
@@ -154,7 +156,7 @@ function fromRule(rule: SiteRule): SiteHandler {
   return {
     findContainer(video) {
       for (const selector of rule.containers) {
-        const container = video.closest(selector);
+        const container = video.parentElement?.closest(selector);
         if (container) return container;
       }
       return rule.fallback ? rule.fallback(video) : video.parentElement;
@@ -172,16 +174,14 @@ function fromRule(rule: SiteRule): SiteHandler {
 
 const genericHandler: SiteHandler = {
   findContainer(video) {
-    const container = video.closest(
-      '.video-js, .vjs-tech, .plyr, .mejs-container,' +
+    const container = video.parentElement?.closest(
+      '.video-js, .plyr, .mejs-container,' +
         '.flowplayer, .jw-wrapper, .jwplayer, .theoplayer-container,' +
         '.bitmovinplayer-container, .video-container, .player-container,' +
         '.player-wrapper, .video-player, .html5-video-player,' +
         '[data-player], [data-testid*="player"], [data-testid*="video"]',
     );
-    if (container) return container;
-    const parent = video.parentElement;
-    return parent && getComputedStyle(parent).position !== 'static' ? parent : null;
+    return container ?? video.parentElement;
   },
   shouldIgnoreVideo: () => false,
 };

@@ -209,14 +209,14 @@
         {/if}
         <div class="candidate-list">
           {#each candidates as candidate}
+            {const index = $derived(selectedTabs.indexOf(candidate.tabId))}
             <button
               class="candidate"
-              class:selected={selectedTabs.includes(candidate.tabId)}
-              aria-pressed={selectedTabs.includes(candidate.tabId)}
-              disabled={selectedTabs.length === 2 && !selectedTabs.includes(candidate.tabId)}
+              aria-pressed={index >= 0}
+              disabled={selectedTabs.length === 2 && index < 0}
               onclick={() => toggleTab(candidate.tabId)}
             >
-              <span class="selection-marker" aria-hidden="true">{selectedTabs.includes(candidate.tabId) ? (selectedTabs.indexOf(candidate.tabId) === 0 ? 'A' : 'B') : '+'}</span>
+              <span class="selection-marker" aria-hidden="true">{index < 0 ? '+' : index === 0 ? 'A' : 'B'}</span>
               <span class="candidate-icon" aria-hidden="true">
                 {#if candidate.favIconUrl && !brokenIcons.includes(candidate.tabId)}
                   <img src={candidate.favIconUrl} alt="" width="16" height="16" referrerpolicy="no-referrer" onerror={() => { brokenIcons = [...brokenIcons, candidate.tabId]; }} />
@@ -325,7 +325,7 @@
     font: 600 0.75rem var(--font-mono);
     color: var(--color-text-muted);
   }
-  .selected .selection-marker { border-color: var(--color-accent-fill); background: var(--color-accent-fill); color: #fff; }
+  .candidate[aria-pressed="true"] .selection-marker { border-color: var(--color-accent-fill); background: var(--color-accent-fill); color: #fff; }
   .candidate-icon { display: grid; place-items: center; width: 1rem; height: 1rem; flex-shrink: 0; overflow: hidden; font-size: 0.625rem; font-weight: 700; color: var(--color-text-muted); }
   .candidate-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .candidate-title { font-weight: 500; }

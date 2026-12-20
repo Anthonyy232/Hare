@@ -48,6 +48,25 @@ export async function openUI(extension: { context: BrowserContext; id: string },
   await page.goto(`chrome-extension://${extension.id}/${filename}.html`);
   return page;
 }
+export async function stopExtensionWorker(page: Page, worker: Worker) {
+  const cdp = await page.context().newCDPSession(page);
+  let versionId = '';
+  let stopped = false;
+  cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+    for (const version of versions) {
+      if (version.scriptURL !== worker.url()) continue;
+      if (version.runningStatus === 'running') versionId = version.versionId;
+      if (version.runningStatus === 'stopped' && version.versionId === versionId) stopped = true;
+    }
+  });
+  await cdp.send('ServiceWorker.enable');
+  await expect.poll(() => versionId).toBeTruthy();
+  stopped = false;
+  await cdp.send('ServiceWorker.stopWorker', { versionId });
+  // Chromium can retain the DevTools target while replacing its worker execution context.
+  await expect.poll(() => stopped).toBe(true);
+  await cdp.detach();
+}
 export async function rate(page: Page) {
   return page
     .locator('video')

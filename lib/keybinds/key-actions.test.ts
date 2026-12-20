@@ -9,6 +9,7 @@ describe('isShortcutKey', () => {
   it.each<[string, KeyboardEventInit]>([
     // Linux sends AltGr without a modifier flag.
     ['AltGr', { code: 'AltRight', key: 'AltGraph' }],
+    ['the Meta key', { code: 'MetaLeft', key: 'Meta' }],
     ['a modifier combination', { code: 'KeyD', key: 'D', shiftKey: true }],
     ['a composing key', { code: 'KeyD', key: 'd', isComposing: true }],
     ['a key an input method reports as 229', { code: 'KeyD', key: 'Process', keyCode: 229 }],

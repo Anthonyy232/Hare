@@ -4,8 +4,11 @@ import { VideoController } from './controller';
 import { safeMedia } from './safe-media';
 import { getSiteHandler } from './site-handlers';
 
-const mount = (media: HTMLMediaElement) =>
-  new VideoController(media, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+function mount(media: HTMLMediaElement) {
+  const controller = new VideoController(media, structuredClone(DEFAULT_SETTINGS), getSiteHandler('example.com'));
+  VideoController.mountAll([controller]);
+  return controller;
+}
 const osdText = () => document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-osd')!.textContent;
 
 describe('controller', () => {
@@ -28,7 +31,7 @@ describe('controller', () => {
     vi.spyOn(safeMedia, 'setPlaybackRate').mockImplementation(() => {
       throw new Error('Unsupported speed');
     });
-    expect(() => controller.setSpeed(0.07)).not.toThrow();
+    expect(controller.setSpeed(0.07)).toBe(false);
     expect(controller.intendedSpeed).toBe(1);
     expect(listener).not.toHaveBeenCalled();
     expect(osdText()).toBe('Speed control blocked');
@@ -46,14 +49,14 @@ describe('controller', () => {
     expect(video.playbackRate).toBe(1);
     expect(callback).toHaveBeenCalledTimes(1);
   });
-  it('does not mount inside a video matching a player selector', () => {
+  it('mounts on the player around a nested Video.js tech element', () => {
     controller.destroy();
-    video.className = 'vjs-tech';
+    document.body.innerHTML = '<div class="video-js"><div><video class="vjs-tech"></video></div></div>';
+    video = document.querySelector('video')!;
     controller = mount(video);
-    expect(video.querySelector('hare-controller')).toBeNull();
-    expect(video.parentElement!.querySelector('hare-controller')).not.toBeNull();
+    expect(document.querySelector('hare-controller')?.parentElement).toBe(document.querySelector('.video-js'));
   });
-  it('restores the previous parent when the video moves directly into a shadow root', async () => {
+  it('restores the previous parent when the video moves directly into a shadow root', () => {
     controller.destroy();
     const parent = video.parentElement!;
     parent.style.position = 'static';
@@ -62,12 +65,12 @@ describe('controller', () => {
     document.body.append(host);
     const root = host.attachShadow({ mode: 'open' });
     root.append(video);
-    await vi.advanceTimersByTimeAsync(2000);
+    controller.verifyAndRepairPosition();
     expect(root.querySelector('hare-controller')).not.toBeNull();
     expect(parent.style.position).toBe('static');
   });
 
-  it('stays put inside a shadow root that holds the media directly', async () => {
+  it('stays put inside a shadow root that holds the media directly', () => {
     controller.destroy();
     const host = document.createElement('div');
     document.body.append(host);
@@ -76,30 +79,23 @@ describe('controller', () => {
     // happy-dom records no mutation when a node is re-inserted in place, so watch the insertion itself.
     const insert = vi.spyOn(video, 'before');
     controller = mount(video);
-    await vi.advanceTimersByTimeAsync(6000);
+    controller.verifyAndRepairPosition();
     expect(insert).toHaveBeenCalledTimes(1);
     expect(video.previousSibling).toBe(root.querySelector('hare-controller'));
   });
-  it('stays in the media parent when the site container is not in the page', async () => {
-    controller.destroy();
-    const detached = document.createElement('div');
-    controller = new VideoController(video, structuredClone(DEFAULT_SETTINGS), {
-      findContainer: () => detached,
-      shouldIgnoreVideo: () => false,
-    });
-    const parent = video.parentElement!;
-    const wrapper = parent.querySelector(':scope > hare-controller')!;
-    // happy-dom has no layout.
-    Object.defineProperty(wrapper, 'offsetParent', { get: () => wrapper.parentElement });
-    const reinsert = vi.spyOn(ResizeObserver.prototype, 'observe');
-    await vi.advanceTimersByTimeAsync(6000);
-    expect(reinsert).not.toHaveBeenCalled();
-    expect(wrapper.parentElement).toBe(parent);
-  });
-  it('puts the controller back after the page removes it', async () => {
-    document.querySelector('hare-controller')!.remove();
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(video.parentElement!.querySelector(':scope > hare-controller')).not.toBeNull();
+  it('creates controls only on first interaction, including keyboard focus', () => {
+    const root = document.querySelector('hare-controller')!.shadowRoot!;
+    expect(root.querySelector('button')).toBeNull();
+    root.querySelector<HTMLElement>('.hare-speed')!.focus();
+    const controls = root.querySelector('.hare-controls');
+    expect(controls?.querySelectorAll('button')).toHaveLength(5);
+    root.querySelector('.hare-controller')!.dispatchEvent(new Event('mouseenter'));
+    expect(root.querySelectorAll('.hare-controls')).toHaveLength(1);
+    expect(root.querySelector('.hare-controls')).toBe(controls);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    root.querySelector('[data-action="faster"] path')!.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(controller.speed).toBe(1.1);
   });
   it('reports the speed a player caps the rate to', () => {
     const setPlaybackRate = safeMedia.setPlaybackRate.bind(safeMedia);
@@ -131,6 +127,7 @@ describe('controller', () => {
         value: binding.action === 'slower' ? 0.25 : binding.value,
       })),
     });
+    document.querySelector('hare-controller')!.shadowRoot!.querySelector<HTMLElement>('.hare-speed')!.focus();
     document
       .querySelector('hare-controller')!
       .shadowRoot!.querySelector<HTMLButtonElement>('[data-action="slower"]')!

@@ -6,7 +6,7 @@ import type { MpvClient } from './mpv';
 import { MPV_TAB_ID } from './types';
 
 export interface SyncTransport {
-  send<M extends PlayerMessage>(tabId: number, message: M, frameId?: number): Promise<Reply<M>>;
+  send<M extends PlayerMessage>(tabId: number, message: M, frameId: number): Promise<Reply<M>>;
   frames(tabId: number): Promise<number[]>;
   title(tabId: number): Promise<string>;
 }

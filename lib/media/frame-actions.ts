@@ -29,8 +29,9 @@ export function dispatchAction(controllers: ActionTarget[], action: KeyAction, v
 }
 
 export function listenForParentActions(getControllers: () => PointerTarget[]): () => void {
+  if (window.parent === window) return () => {};
   const handleMessage = (event: MessageEvent): void => {
-    if (window.parent === window || event.source !== window.parent || !isFrameAction(event.data)) return;
+    if (event.source !== window.parent || !isFrameAction(event.data)) return;
     const message = event.data;
     if ('controllerId' in message) {
       getControllers()

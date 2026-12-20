@@ -3,7 +3,7 @@ import type { ContentScriptContext } from '#imports';
 import { describeStream } from './export/stream';
 import { logger } from './logger';
 import type { VideoController } from './media/controller';
-import { bridgeCrossFramePointers } from './media/cross-frame-pointer';
+import { listenForChildPointers } from './media/cross-frame-pointer';
 import { primaryMedia } from './media/detector';
 import { listenForParentActions } from './media/frame-actions';
 import { MediaRegistry } from './media/registry';
@@ -26,10 +26,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   let running: { registry: MediaRegistry; stopInput: () => void } | null = null;
 
   const connectedControllers = (): VideoController[] => running?.registry.connectedControllers() ?? [];
-  const rescannedControllers = (): VideoController[] => {
-    running?.registry.rescan();
-    return connectedControllers();
-  };
 
   const reconcile = (): void => {
     const shouldRun =
@@ -49,7 +45,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
       });
       const stops = [
         listenForShortcuts(connectedControllers, () => settings.keyBindings),
-        bridgeCrossFramePointers(connectedControllers),
+        listenForChildPointers(),
         listenForParentActions(connectedControllers),
       ];
       running = {
@@ -80,11 +76,15 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
 
   const handleMessage = async (message: HareMessage): Promise<Reply<HareMessage>> => {
     switch (message.type) {
-      case 'GET_STATUS':
-        return { speeds: rescannedControllers().map(controller => controller.speed) };
+      case 'GET_STATUS': {
+        await running?.registry.rescan(message.poll);
+        return { speeds: connectedControllers().map(controller => controller.speed) };
+      }
       case 'SET_SPEED': {
+        await running?.registry.rescan(true);
         const targets = connectedControllers();
-        let success = targets.length > 0;
+        if (!targets.length) return null;
+        let success = true;
         for (const controller of targets) {
           if (!controller.setSpeed(message.payload)) success = false;
         }
@@ -94,8 +94,13 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         const media = primaryMedia(connectedControllers())?.media;
         return media ? describeStream(media) : null;
       }
+      case 'SYNC_ACTIVATE':
+        return sync.activate(async () => {
+          await running?.registry.rescan();
+          return connectedControllers();
+        });
       default:
-        return sync.handle(message, rescannedControllers) ?? { success: false, error: 'Unknown message type' };
+        return sync.handle(message) ?? { success: false, error: 'Unknown message type' };
     }
   };
   const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
@@ -132,10 +137,12 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
 
   const [, hostname] = await Promise.all([
     readSettings(),
-    withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-      reply => (!('error' in reply) && reply.hostname) || location.hostname,
-      () => location.hostname,
-    ),
+    window.top === window
+      ? location.hostname
+      : withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
+          reply => (!('error' in reply) && reply.hostname) || location.hostname,
+          () => location.hostname,
+        ),
   ]);
   if (cleanedUp) return;
   pageHostname = hostname;

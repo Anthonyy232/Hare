@@ -10,15 +10,13 @@ type Message = { type: string; payload?: any };
 
 const mockSendMessage = vi.fn();
 vi.spyOn(browser.tabs, 'sendMessage').mockImplementation(mockSendMessage);
-const frameIds = new Map<number, number>();
-vi.spyOn(browser.webNavigation, 'getAllFrames').mockImplementation(
-  async ({ tabId }) => [{ frameId: frameIds.get(tabId) ?? 0 }] as never,
-);
+const frameIds = new Map<number, number[]>();
 vi.spyOn(browser.tabs, 'get').mockImplementation(
   async id => ({ id, title: `Tab ${id}`, url: 'https://example.com/' }) as never,
 );
 
 const transport = createTransport(new MpvClient({ onEvent: () => {}, onFileChanged: () => {} }));
+vi.spyOn(transport, 'frames').mockImplementation(async tabId => frameIds.get(tabId) ?? [0]);
 const activations = new Map<number, SyncPositionResponse>();
 
 function position(overrides: Partial<SyncPositionResponse> = {}): SyncPositionResponse {
@@ -73,6 +71,7 @@ describe('SyncCoordinator', () => {
     vi.useFakeTimers();
     fakeBrowser.storage.resetState();
     frameIds.clear();
+    activations.clear();
     mockSendMessage.mockReset();
     mockSendMessage.mockImplementation(async (tabId: number, message: Message) => respond(tabId, message));
     coordinator = new SyncCoordinator(transport);
@@ -120,7 +119,7 @@ describe('SyncCoordinator', () => {
       expect(coordinator.getStatus().active).toBe(false);
     });
 
-    it('rolls back both frames after a partial failure, including a late activation', async () => {
+    it('rolls back a late activation without messaging the frame that declined', async () => {
       const late = Promise.withResolvers<unknown>();
       mockSendMessage.mockImplementation(async (tabId, message) => {
         if (message.type !== 'SYNC_ACTIVATE') return respond(tabId, message);
@@ -133,10 +132,40 @@ describe('SyncCoordinator', () => {
       late.resolve({ success: true, ...position() });
       await rejection;
       expect(coordinator.getStatus().active).toBe(false);
-      expect(sent('SYNC_DEACTIVATE').map(call => [call.tabId, call.frameId])).toEqual([
-        [1, 0],
-        [2, 0],
-      ]);
+      expect(sent('SYNC_DEACTIVATE')).toEqual([{ tabId: 2, frameId: 0 }]);
+    });
+
+    it('deactivates a timed-out frame even when a later frame pairs successfully', async () => {
+      frameIds.set(1, [0, 7]);
+      mockSendMessage.mockImplementation(async (tabId, message, { frameId }) => {
+        if (tabId === 1 && frameId === 0 && message.type === 'SYNC_ACTIVATE') return new Promise(() => {});
+        return respond(tabId, message);
+      });
+      const paired = startPair(1, 2);
+      await vi.advanceTimersByTimeAsync(2500);
+      await paired;
+      expect(sent('SYNC_DEACTIVATE')).toEqual([{ tabId: 1, frameId: 0 }]);
+      expect(coordinator.hasVideo(1, 7)).toBe(true);
+    });
+
+    it('cancels pairing when the activated player changes before its partner replies', async () => {
+      const late = Promise.withResolvers<unknown>();
+      mockSendMessage.mockImplementation(async (id: number, message: Message) =>
+        id === 2 && message.type === 'SYNC_ACTIVATE' ? late.promise : respond(id, message),
+      );
+      const rejection = expect(startPair(1, 2, { paused: true })).rejects.toThrow('cancelled');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(coordinator.hasVideo(1, 0)).toBe(true);
+      expect(coordinator.hasVideo(1, 7)).toBe(false);
+      await coordinator.handleSyncEvent(1, event('play'), 0);
+      late.resolve({ success: true, ...position({ paused: true }) });
+      await rejection;
+      expect(
+        sent('SYNC_DEACTIVATE')
+          .map(call => call.tabId)
+          .sort(),
+      ).toEqual([1, 2]);
+      expect(coordinator.hasVideo(1)).toBe(false);
     });
 
     it('cancels startup and rolls back if stop arrives during activation', async () => {
@@ -151,6 +180,18 @@ describe('SyncCoordinator', () => {
       await stopped;
       expect(coordinator.getStatus().active).toBe(false);
       expect(sent('SYNC_DEACTIVATE').map(call => call.tabId)).toEqual([1, 2]);
+    });
+
+    it('leaves playback alone when stopped while matching the second player speed', async () => {
+      const rate = Promise.withResolvers<{ success: true }>();
+      answer('SYNC_RATE', () => rate.promise);
+      const rejected = expect(startPair(1, 2, { playbackRate: 1.5 }, { paused: true })).rejects.toThrow('cancelled');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_RATE')).toHaveLength(1);
+      const stopped = coordinator.stop('user stopped sync');
+      rate.resolve({ success: true });
+      await Promise.all([stopped, rejected]);
+      expect(sent('SYNC_PLAY')).toEqual([]);
     });
 
     it("matches B to A's speed and play state before syncing", async () => {
@@ -242,6 +283,19 @@ describe('SyncCoordinator', () => {
       mockSendMessage.mockClear();
     });
 
+    it('relays playback changes without rewriting the saved pair', async () => {
+      const set = vi.spyOn(browser.storage.session, 'set');
+      try {
+        for (const action of ['play', 'seek', 'ratechange', 'pause'])
+          await coordinator.handleSyncEvent(1, event(action));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(set).not.toHaveBeenCalled();
+        expect(mockSendMessage).toHaveBeenCalledTimes(4);
+      } finally {
+        set.mockRestore();
+      }
+    });
+
     it.each([
       { from: 1, to: 2, action: 'pause', target: 15, type: 'SYNC_PAUSE' },
       { from: 2, to: 1, action: 'seek', position: 3, target: 0, type: 'SYNC_SEEK' },
@@ -274,7 +328,7 @@ describe('SyncCoordinator', () => {
     });
 
     it('does not relay events from unsynced frames in a synced tab', async () => {
-      frameIds.set(2, 7);
+      frameIds.set(2, [7]);
       await startPair(1, 2);
       mockSendMessage.mockClear();
       await coordinator.handleSyncEvent(1, event('pause'), 99);
@@ -334,6 +388,9 @@ describe('SyncCoordinator', () => {
       mockSendMessage.mockClear();
       await vi.advanceTimersByTimeAsync(100);
       expect(sent('SYNC_PLAY')).toHaveLength(0);
+      await restartWorker();
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(sent('SYNC_PLAY')).toHaveLength(0);
     });
 
     it('pauses without seeking when the buffering target would be negative', async () => {
@@ -375,6 +432,16 @@ describe('SyncCoordinator', () => {
     beforeEach(async () => {
       await startPair(1, 2);
       mockSendMessage.mockClear();
+    });
+
+    it('discards pending positions when a newer playback event arrives', async () => {
+      const pending = Promise.withResolvers<SyncPositionResponse>();
+      mockSendMessage.mockResolvedValueOnce(position({ currentTime: 1 })).mockReturnValueOnce(pending.promise);
+      await vi.advanceTimersByTimeAsync(2000);
+      await coordinator.handleSyncEvent(1, event('seek'));
+      pending.resolve(position({ currentTime: 5 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent('SYNC_DRIFT_CORRECT')).toEqual([]);
     });
 
     it.each([

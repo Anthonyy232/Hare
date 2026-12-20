@@ -1,4 +1,4 @@
-import { storage } from '#imports';
+import { type Browser, browser } from 'wxt/browser';
 import { isHarePage } from '../hostname';
 import { clampBindingValue, isKeyAction, type KeyAction, type KeyBinding } from '../keybinds/key-actions';
 import { clamp } from '../math';
@@ -7,10 +7,6 @@ import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KE
 
 // chrome.storage.sync's per-item quota.
 const MAX_STORED_BYTES = 8192;
-
-const settingsStorage = storage.defineItem<Settings>(`sync:${SETTINGS_STORAGE_KEY}`, {
-  defaultValue: DEFAULT_SETTINGS,
-});
 
 function normalizeKeyBindings(value: unknown): KeyBinding[] {
   const stored = new Map<KeyAction, KeyBinding>();
@@ -58,7 +54,8 @@ export function normalizeSettings(value: unknown): Settings {
 }
 
 export async function loadSettings(): Promise<Settings> {
-  return normalizeSettings(await settingsStorage.getValue());
+  const stored = await browser.storage.sync.get(SETTINGS_STORAGE_KEY);
+  return normalizeSettings(stored[SETTINGS_STORAGE_KEY]);
 }
 
 export async function saveSettings(settings: Settings): Promise<Settings> {
@@ -68,12 +65,19 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   if (new TextEncoder().encode(SETTINGS_STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
     throw new Error('Settings are too large to sync. Shorten the excluded sites list and try again.');
   }
-  await settingsStorage.setValue(normalized);
+  await browser.storage.sync.set({ [SETTINGS_STORAGE_KEY]: normalized });
   return normalized;
 }
 
 export function watchSettings(callback: (settings: Settings) => void): () => void {
-  return settingsStorage.watch(stored => callback(normalizeSettings(stored)));
+  const onChanged = (changes: Record<string, Browser.storage.StorageChange>) => {
+    const change = changes[SETTINGS_STORAGE_KEY];
+    if (change && JSON.stringify(change.oldValue) !== JSON.stringify(change.newValue)) {
+      callback(normalizeSettings(change.newValue));
+    }
+  };
+  browser.storage.sync.onChanged.addListener(onChanged);
+  return () => browser.storage.sync.onChanged.removeListener(onChanged);
 }
 
 export type SiteAction = 'enable' | 'include' | 'settings';

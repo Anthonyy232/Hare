@@ -76,9 +76,7 @@
   });
 </script>
 
-<svelte:window onbeforeunload={(event) => {
-  if (hasUnsavedChanges) { event.preventDefault(); event.returnValue = ''; }
-}} />
+<svelte:window onbeforeunload={hasUnsavedChanges ? event => event.preventDefault() : undefined} />
 
 <div class="options">
   <header>

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS } from '../settings/schema';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
@@ -15,7 +14,6 @@ const handler: SiteHandler = {
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
-  vi.spyOn(browser.dom, 'openOrClosedShadowRoot').mockImplementation(element => element.shadowRoot);
   invalidated.mockClear();
   document.body.innerHTML = '<div><video></video><audio></audio></div>';
 });
@@ -26,15 +24,71 @@ afterEach(() => {
 });
 
 describe('media lifecycle', () => {
-  it('reconsiders ignored players on rescan and releases source listeners on destruction', () => {
+  it('publishes positions only for expanded controls in child frames and leaves no timers behind', async () => {
+    const parent = { postMessage: vi.fn() };
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window);
+    document.body.replaceChildren();
+    const timers = vi.getTimerCount();
+    registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
+    expect(vi.getTimerCount()).toBe(timers);
+    const video = document.createElement('video');
+    document.body.append(video);
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    const [controller] = registry.connectedControllers();
+    const hitmap = vi
+      .spyOn(controller, 'getButtonHitmap')
+      .mockReturnValue([{ controllerId: controller.id, action: 'faster', x: 0, y: 0, w: 20, h: 20 }]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(hitmap).not.toHaveBeenCalled();
+    const controls = document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-controller')!;
+    controls.dispatchEvent(new Event('mouseenter'));
+    expect(hitmap).toHaveBeenCalledOnce();
+    expect(parent.postMessage).toHaveBeenCalledOnce();
+    hitmap.mockReturnValue([]);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(hitmap).toHaveBeenCalledTimes(2);
+    expect(parent.postMessage).toHaveBeenLastCalledWith({ __hareHitmap: true, buttons: [] }, '*');
+    hitmap.mockReturnValue([{ controllerId: controller.id, action: 'slower', x: 0, y: 0, w: 20, h: 20 }]);
+    controls.dispatchEvent(new Event('mouseenter'));
+    video.remove();
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(parent.postMessage).toHaveBeenLastCalledWith({ __hareHitmap: true, buttons: [] }, '*');
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it('measures the whole batch before any controller changes the layout', async () => {
+    document.body.innerHTML = '<section><video></video></section>'.repeat(20);
+    const counts: number[] = [];
+    const styles = getComputedStyle.bind(window);
+    vi.spyOn(globalThis, 'getComputedStyle').mockImplementation(element => {
+      if (element.localName === 'section') counts.push(document.querySelectorAll('hare-controller').length);
+      return styles(element);
+    });
+    registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
+    await registry.rescan(true);
+    expect(counts).toEqual(Array(20).fill(0));
+    expect(document.querySelectorAll('hare-controller')).toHaveLength(20);
+  });
+
+  it('repairs removed controllers for the whole frame on one interval', async () => {
+    document.body.innerHTML = '<div><video></video></div>'.repeat(20);
+    const intervals = vi.spyOn(globalThis, 'setInterval');
+    registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
+    expect(intervals).toHaveBeenCalledOnce();
+    for (const wrapper of document.querySelectorAll('hare-controller')) wrapper.remove();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(document.querySelectorAll('div > hare-controller')).toHaveLength(20);
+  });
+
+  it('reconsiders ignored players on rescan and releases source listeners on destruction', async () => {
     const video = document.querySelector('video')!;
     video.dataset.eligible = 'false';
     registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
     expect(registry.connectedControllers()).toEqual([]);
     video.dataset.eligible = 'true';
-    registry.rescan();
+    await registry.rescan();
     expect(registry.connectedControllers().map(controller => controller.media)).toEqual([video]);
-    registry.rescan();
+    await registry.rescan();
     expect(document.querySelectorAll('hare-controller')).toHaveLength(1);
     video.dispatchEvent(new Event('emptied'));
     expect(invalidated).toHaveBeenCalledWith(video);
@@ -42,7 +96,7 @@ describe('media lifecycle', () => {
     invalidated.mockClear();
     video.dispatchEvent(new Event('emptied'));
     video.dispatchEvent(new Event('play'));
-    registry.rescan();
+    await registry.rescan();
     expect(invalidated).not.toHaveBeenCalled();
     expect(document.querySelector('hare-controller')).toBeNull();
   });
@@ -108,7 +162,7 @@ describe('media lifecycle', () => {
     document.body.append(video);
     video.dispatchEvent(new Event('play'));
     expect(registry.connectedControllers()).toEqual([]);
-    registry.rescan();
+    await registry.rescan();
     expect(registry.connectedControllers().map(controller => controller.media)).toEqual([video]);
   });
 });
