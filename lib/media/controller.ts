@@ -273,7 +273,7 @@ export class VideoController implements PointerTarget {
         { signal: this.listeners.signal },
       );
     }
-    this.clampPosition();
+    VideoController.resizeAll([this]);
     this.onExpand?.();
   };
 
@@ -342,6 +342,7 @@ export class VideoController implements PointerTarget {
     }
 
     this.stopObservingSize();
+    this.resizeObserver.observe(this.media);
     if (!(parent instanceof ShadowRoot)) this.resizeObserver.observe(parent);
   }
 
@@ -357,16 +358,21 @@ export class VideoController implements PointerTarget {
     VideoController.pendingResize.add(this);
     VideoController.resizeTimer ??= setTimeout(() => {
       VideoController.resizeTimer = undefined;
-      const boxes = new Map<VideoController, PlayerBox>();
-      for (const controller of VideoController.pendingResize) {
-        if (controller.drag) continue;
-        const box = controller.measurePlayer();
-        if (box) boxes.set(controller, box);
-      }
+      VideoController.resizeAll(VideoController.pendingResize);
       VideoController.pendingResize.clear();
-      for (const [controller, box] of boxes) controller.fitWidth(box);
-      for (const [controller, box] of boxes) controller.clampPosition(box);
     }, RESIZE_INTERVAL_MS);
+  }
+
+  private static resizeAll(controllers: Iterable<VideoController>): void {
+    const boxes: { controller: VideoController; box: PlayerBox }[] = [];
+    for (const controller of controllers) {
+      if (controller.drag || controller.destroyed) continue;
+      const box = controller.measurePlayer();
+      if (box) boxes.push({ controller, box });
+    }
+    for (const { controller, box } of boxes) controller.fitWidth(box);
+    const placements = boxes.map(({ controller, box }) => ({ controller, bounds: controller.getClampedBounds(box) }));
+    for (const { controller, bounds } of placements) controller.clampPosition(bounds);
   }
 
   private ensurePositioningContext(parent: HTMLElement, position = getComputedStyle(parent).position): void {
@@ -456,12 +462,7 @@ export class VideoController implements PointerTarget {
     };
   }
 
-  private clampPosition(resized?: PlayerBox): void {
-    if (this.destroyed || this.drag) return;
-    const box = resized ?? this.measurePlayer();
-    if (!box) return;
-    if (!resized) this.fitWidth(box);
-    const bounds = this.getClampedBounds(box);
+  private clampPosition(bounds: Bounds): void {
     const x = clamp(this.positionX, bounds.minX, bounds.maxX);
     const y = clamp(this.positionY, bounds.minY, bounds.maxY);
     if (x === this.positionX && y === this.positionY) return;
@@ -526,5 +527,6 @@ export class VideoController implements PointerTarget {
     listeners.abort();
     this.view.controllerEl.classList.remove('dragging');
     if (this.view.speedDisplay.hasPointerCapture(pointerId)) this.view.speedDisplay.releasePointerCapture(pointerId);
+    this.scheduleResize();
   };
 }

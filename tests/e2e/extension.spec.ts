@@ -530,6 +530,18 @@ test('shortcut value drafts can be committed with Enter and cancelled with Escap
   await expect(target).toHaveValue('1.75');
 });
 
+test('controls follow a resized video inside a fixed player', async ({ extension }) => {
+  const page = await openVideo(extension.context);
+  const handle = page.locator('.hare-speed');
+  await expect(page.locator('.hare-controller')).not.toHaveCSS('max-width', 'none');
+  await page.locator('video').evaluate(video => {
+    video.style.width = '320px';
+    video.style.marginLeft = '320px';
+  });
+  const video = (await page.locator('video').boundingBox())!;
+  await expect.poll(async () => (await handle.boundingBox())!.x).toBeGreaterThanOrEqual(video.x);
+});
+
 test('dragging stays under the pointer and inside scaled, bordered players', async ({ extension }) => {
   const page = await openVideo(extension.context);
   for (const scale of [0.75, 1.25]) {
