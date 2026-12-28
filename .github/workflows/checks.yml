@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 
-# Not github.workflow: when called from the release workflow that would share its group and cancel it.
+# Reusable workflows inherit the caller's name. Keep this group separate from release jobs.
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
@@ -22,22 +22,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
       - uses: ./.github/actions/setup
-      - run: npm run check
+      - run: npm run check:chrome
         env:
           COMMIT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          PR_TITLE: ${{ github.actor != 'dependabot[bot]' && github.event.pull_request.title || '' }}
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright install --with-deps --no-shell chromium
+      - run: npx playwright test --project=chromium
       - run: HARE_QUICK=1 node tests/benchmark.mjs
-      - name: Rebuild the Firefox package from its source archive with the AGENTS.md build steps
-        run: |
-          npm run zip -- -b firefox
-          unzip -q '.output/*-sources.zip' -d "$RUNNER_TEMP/sources"
-          unzip -q '.output/*-firefox.zip' -d "$RUNNER_TEMP/package"
-          cd "$RUNNER_TEMP/sources"
-          sed -n '/^```bash$/,/^```$/p' AGENTS.md | sed '1d;$d' | bash -e
-          diff -r .output/firefox-mv3 "$RUNNER_TEMP/package"
       - run: npm audit --audit-level=high
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -57,14 +49,49 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: npm run build:firefox
+      - name: Rebuild the Firefox package from its source archive with the AGENTS.md build steps
+        run: |
+          npm run zip -- -b firefox
+          unzip -q '.output/*-sources.zip' -d "$RUNNER_TEMP/sources"
+          unzip -q '.output/*-firefox.zip' -d "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/sources"
+          sed -n '/^```bash$/,/^```$/p' AGENTS.md | sed '1d;$d' | bash -e
+          diff -r .output/firefox-mv3 "$RUNNER_TEMP/package"
       - run: |
           python3 -m venv .venv-firefox
           .venv-firefox/bin/pip install -r tests/native/requirements.txt
       - run: xvfb-run -a .venv-firefox/bin/python tests/native/firefox_e2e.py
+      - name: Check the build left the tree clean
+        run: test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: firefox-test-results
           path: test-results/firefox/
+          retention-days: 7
+
+  mpv:
+    name: Native mpv sync
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install mpv with LuaJIT
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP mpv.zip
+          $mpv = Join-Path $env:RUNNER_TEMP mpv
+          Invoke-WebRequest https://github.com/mpv-player/mpv/releases/download/v0.42.0/mpv-v0.42.0-x86_64-pc-windows-msvc.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne '8dd69cbab079086765fa5d873c09513b2834b85d146c1301718a757e8c0595ef') { throw 'Unexpected mpv archive' }
+          Expand-Archive $zip $mpv
+          $mpv >> $env:GITHUB_PATH
+      - run: npx playwright install --no-shell chromium
+      - run: npm run build
+      - run: mpv --version
+      - run: npx playwright test --project=mpv --no-deps
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: mpv-test-results
+          path: test-results/
           retention-days: 7

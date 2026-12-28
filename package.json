@@ -19,7 +19,8 @@
     "lint:commits": "git -c alias.x=\"!sh .githooks/check-commits\" x",
     "format": "biome check --write",
     "type-check": "svelte-check --tsconfig ./tsconfig.svelte.json --fail-on-warnings",
-    "check": "npm run lint:commits && npm run lint && npm run type-check && npm run test && npm run build && npm run build:firefox"
+    "check:chrome": "npm run lint:commits && npm run lint && npm run type-check && npm run test && npm run build",
+    "check": "npm run check:chrome && npm run build:firefox"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
