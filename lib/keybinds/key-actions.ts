@@ -60,12 +60,13 @@ export interface KeyBinding {
   force: boolean;
 }
 
+const IME_PROCESS_KEY = 229;
+
 export function isShortcutKey(event: KeyboardEvent): boolean {
   return (
     event.code !== '' &&
     !event.isComposing &&
-    // 229 is the keyCode some browsers report for keys an input method is still composing.
-    event.keyCode !== 229 &&
+    event.keyCode !== IME_PROCESS_KEY &&
     !event.ctrlKey &&
     !event.altKey &&
     !event.metaKey &&

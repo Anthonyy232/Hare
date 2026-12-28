@@ -16,8 +16,7 @@ import {
   type SyncStatusResponse,
 } from './types';
 
-// Session storage survives worker restarts but is cleared on browser exit and extension reload/update,
-// so it only ever holds this build's session shape.
+// Session storage survives worker restarts and clears on extension updates, so no migration is needed.
 const STORAGE_KEY = 'syncSession';
 const DRIFT_CHECK_INTERVAL_MS = 2000;
 const RATE_ADJUST_THRESHOLD_SECONDS = 0.15;
@@ -391,7 +390,7 @@ export class SyncCoordinator {
       const [positionA, positionB] = await Promise.all([this.requestPosition('A'), this.requestPosition('B')]);
       if (!positionA || !positionB) return;
       if (this.session !== session || this.playbackRevision !== revision) return;
-      // Keep checking during buffering: recovery events can be lost during worker restart.
+      // A worker restart can lose the event that ends buffering.
       for (const [side, position] of [
         ['A', positionA],
         ['B', positionB],

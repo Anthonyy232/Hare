@@ -112,7 +112,7 @@ export class SyncAgent implements SyncPlayer {
       this.pendingPause++;
     }
     safeMedia.pause(this.media);
-    // Paused media never fires 'waiting', so report a peer-requested seek into unloaded media as buffering until it lands.
+    // Paused media doesn't fire 'waiting' when a remote seek leaves the buffer.
     if (buffering && this.media.seeking && !this.buffering && !this.isBuffered(safeMedia.getCurrentTime(this.media))) {
       this.buffering = true;
       this.emit('buffering_start');

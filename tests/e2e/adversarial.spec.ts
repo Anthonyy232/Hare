@@ -448,7 +448,7 @@ test('native buffer starvation recovers while paused and fatal media errors end 
   await play(a);
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeLessThan(3);
   await expect.poll(() => paused(b)).toBe(true);
-  // A second stall pauses the first source too; paused media recovers with canplay, not playing.
+  // After a second stall, the paused source signals recovery with canplay.
   await sendToTab(popup, a, { type: 'SYNC_PAUSE', payload: { buffering: true } });
   await expect.poll(() => paused(a)).toBe(true);
   await a.evaluate(() => (window as any).refill());

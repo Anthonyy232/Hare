@@ -1,4 +1,3 @@
-"""Native Firefox extension regressions. See tests/native/README.md."""
 import json
 import os
 from pathlib import Path

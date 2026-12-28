@@ -124,8 +124,7 @@ export function listenForChildPointers(): () => void {
     return null;
   };
 
-  // Stop host delegation (e.g. Drive's jsaction) on press, but don't preventDefault:
-  // that would cancel the synthesized click we depend on.
+  // Block host handlers such as Drive's jsaction without canceling the synthesized click.
   const handleEarlyPress = (event: MouseEvent): void => {
     if (hitTestChildFrames(event)) event.stopImmediatePropagation();
   };

@@ -91,7 +91,7 @@
     if (busy || tabId == null) return;
     busy = true;
     try {
-      // Requested on first use, while the click still counts as a user gesture.
+      // Request permission before any await can lose the user gesture.
       if (!await browser.permissions.request({ permissions: ['downloads', 'downloads.open'] })) return;
       if (await exportToPlayer(tabId) === 'saved') showToast(`Saved ${PLAYLIST_FILE_NAME} to Downloads. Open it to play.`, false);
     } catch (e) {

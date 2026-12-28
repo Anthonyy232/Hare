@@ -7,8 +7,7 @@ describe('isShortcutKey', () => {
     expect(isShortcutKey(keydown({ code: 'KeyD', key: 'd' }))).toBe(true);
   });
   it.each<[string, KeyboardEventInit]>([
-    // Linux sends AltGr without a modifier flag.
-    ['AltGr', { code: 'AltRight', key: 'AltGraph' }],
+    ['AltGr without a modifier flag on Linux', { code: 'AltRight', key: 'AltGraph' }],
     ['the Meta key', { code: 'MetaLeft', key: 'Meta' }],
     ['a modifier combination', { code: 'KeyD', key: 'D', shiftKey: true }],
     ['a composing key', { code: 'KeyD', key: 'd', isComposing: true }],

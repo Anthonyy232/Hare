@@ -5,8 +5,7 @@ import { clamp } from '../math';
 import { includeSite, validateBlacklist } from './blacklist';
 import { BUTTON_SIZE_RANGE, DEFAULT_SETTINGS, OPACITY_RANGE, SETTINGS_STORAGE_KEY, type Settings } from './schema';
 
-// chrome.storage.sync's per-item quota.
-const MAX_STORED_BYTES = 8192;
+const SYNC_QUOTA_BYTES_PER_ITEM = 8192;
 
 function normalizeKeyBindings(value: unknown): KeyBinding[] {
   const stored = new Map<KeyAction, KeyBinding>();
@@ -62,7 +61,7 @@ export async function saveSettings(settings: Settings): Promise<Settings> {
   const normalized = normalizeSettings(settings);
   const errors = validateBlacklist(normalized.blacklist);
   if (errors.length) throw new Error(errors[0]);
-  if (new TextEncoder().encode(SETTINGS_STORAGE_KEY + JSON.stringify(normalized)).length > MAX_STORED_BYTES) {
+  if (new TextEncoder().encode(SETTINGS_STORAGE_KEY + JSON.stringify(normalized)).length > SYNC_QUOTA_BYTES_PER_ITEM) {
     throw new Error('Settings are too large to sync. Shorten the excluded sites list and try again.');
   }
   await browser.storage.sync.set({ [SETTINGS_STORAGE_KEY]: normalized });
