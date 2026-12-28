@@ -5,13 +5,13 @@ export function failureReply(error: unknown): FailureReply {
   return { success: false, error: error instanceof Error ? error.message : String(error) };
 }
 
-export async function withTimeout<T>(request: Promise<T>, timeoutMs = 2500): Promise<T> {
+export async function withTimeout<T>(request: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       request,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('The tab did not respond. Reload it and try again.')), timeoutMs);
+        timer = setTimeout(() => reject(new Error('The tab did not respond. Reload it and try again.')), 2500);
       }),
     ]);
   } finally {

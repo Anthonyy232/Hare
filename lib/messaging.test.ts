@@ -10,8 +10,8 @@ describe('bounded requests', () => {
   });
   it('times out a frame that never responds', async () => {
     vi.useFakeTimers();
-    const result = expect(withTimeout(new Promise(() => {}), 100)).rejects.toThrow('did not respond');
-    await vi.advanceTimersByTimeAsync(100);
+    const result = expect(withTimeout(new Promise(() => {}))).rejects.toThrow('did not respond');
+    await vi.advanceTimersToNextTimerAsync();
     await result;
   });
 });
