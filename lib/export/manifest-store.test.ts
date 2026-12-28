@@ -81,6 +81,13 @@ describe('recorded stream manifests', () => {
     expect(set).toHaveBeenCalledTimes(2);
   });
 
+  it('stops inspecting oversized responses when the server ignores the range', async () => {
+    const oversized = `${' '.repeat(100_000)}\n#EXT-X-STREAM-INF:`;
+    const latest = 'https://media.test/latest.m3u8';
+    vi.stubGlobal('fetch', async (url: string) => new Response(url === latest ? '#EXTINF:4,' : oversized));
+    expect(await store.findManifest(1, ['https://media.test/unknown.m3u8', latest])).toBe(latest);
+  });
+
   it('cancels the rest of a playlist after a marker split between chunks', async () => {
     const cancel = vi.fn();
     const stream = new ReadableStream({

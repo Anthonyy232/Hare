@@ -54,6 +54,19 @@ describe('boot', () => {
     expect(await status(true)).toEqual({ speeds: [1, 1] });
   });
 
+  it('exports media added before the idle scan runs', async () => {
+    document.body.replaceChildren();
+    await boot('localhost');
+    const video = document.createElement('video');
+    Object.defineProperty(video, 'currentSrc', { value: 'https://media.test/new.mp4' });
+    document.body.append(video);
+    await Promise.resolve();
+    const stream = await new Promise(
+      resolve => void fakeBrowser.runtime.onMessage.trigger({ type: 'GET_STREAM' }, {}, resolve),
+    );
+    expect(stream).toMatchObject({ src: 'https://media.test/new.mp4' });
+  });
+
   it('polls live controllers between full scans and eventually discovers silent shadow attachments', async () => {
     const host = document.createElement('div');
     document.body.append(host);

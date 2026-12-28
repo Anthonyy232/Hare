@@ -69,6 +69,7 @@ export function forgetManifests(tabId: number): void {
   });
 }
 
+const MAX_PROBE_BYTES = 64 * 1024;
 const MASTER_TAG = /<MPD\b|^#EXT-X-(?:STREAM-INF|MEDIA|I-FRAME-STREAM-INF|SESSION-DATA|SESSION-KEY):/m;
 const MEDIA_TAG = /^#EXT(?:INF|-X-(?:TARGETDURATION|MEDIA-SEQUENCE|PLAYLIST-TYPE)):/m;
 
@@ -78,11 +79,14 @@ async function classifyPlaylist(response: Response): Promise<boolean | undefined
     return;
   }
   const decoder = new TextDecoder();
+  let remaining = MAX_PROBE_BYTES;
   let tail = '';
   for await (const chunk of response.body) {
-    const text = tail + decoder.decode(chunk, { stream: true });
+    const text = tail + decoder.decode(chunk.subarray(0, remaining), { stream: true });
     if (MASTER_TAG.test(text)) return true;
     if (MEDIA_TAG.test(text)) return false;
+    remaining -= chunk.byteLength;
+    if (remaining <= 0) return false;
     tail = text.slice(-'#EXT-X-I-FRAME-STREAM-INF:'.length);
   }
 }

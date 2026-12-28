@@ -26,6 +26,10 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   let running: { registry: MediaRegistry; stopInput: () => void } | null = null;
 
   const connectedControllers = (): VideoController[] => running?.registry.connectedControllers() ?? [];
+  const findControllers = async (poll = false): Promise<VideoController[]> => {
+    await running?.registry.rescan(poll);
+    return connectedControllers();
+  };
 
   const reconcile = (): void => {
     const shouldRun =
@@ -77,12 +81,10 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   const handleMessage = async (message: HareMessage): Promise<Reply<HareMessage>> => {
     switch (message.type) {
       case 'GET_STATUS': {
-        await running?.registry.rescan(message.poll);
-        return { speeds: connectedControllers().map(controller => controller.speed) };
+        return { speeds: (await findControllers(message.poll)).map(controller => controller.speed) };
       }
       case 'SET_SPEED': {
-        await running?.registry.rescan(true);
-        const targets = connectedControllers();
+        const targets = await findControllers(true);
         if (!targets.length) return null;
         let success = true;
         for (const controller of targets) {
@@ -91,14 +93,11 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         return { success };
       }
       case 'GET_STREAM': {
-        const media = primaryMedia(connectedControllers())?.media;
+        const media = primaryMedia(await findControllers(true))?.media;
         return media ? describeStream(media) : null;
       }
       case 'SYNC_ACTIVATE':
-        return sync.activate(async () => {
-          await running?.registry.rescan();
-          return connectedControllers();
-        });
+        return sync.activate(findControllers);
       default:
         return sync.handle(message) ?? { success: false, error: 'Unknown message type' };
     }
