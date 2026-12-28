@@ -1,5 +1,3 @@
-// node readme/capture.cjs <hare checkout> : raw 2x screenshots of the built extension into readme/inputs/
-// Build the extension first (`npm run build` in the checkout). Uses the e2e fixture page as the video site.
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -59,7 +57,6 @@ async function capture(scheme) {
     await shot('sync-setup');
 
     if (scheme === 'light') {
-      // The live on-page controller at 1.50x; build.cjs draws it expanded on the video mock.
       const html = await a.locator('hare-controller').evaluate(({ shadowRoot }) =>
         `<style>\n${shadowRoot.adoptedStyleSheets.flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText)).join('\n')}\n</style>\n${shadowRoot.innerHTML}`);
       if (!html.includes('1.50×')) throw new Error('Controller is not at 1.50×');

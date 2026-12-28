@@ -1,13 +1,12 @@
-// Shared by releases/banner.cjs and readme/build.cjs.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const font = (file, style) => `@font-face { font-family: 'Instrument Serif'; font-style: ${style}; font-weight: 400;
-  src: url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, 'fonts', file)).toString('base64')}) format('woff2'); }`;
-const fonts = `<style>${font('InstrumentSerif-Regular.woff2', 'normal')}\n${font('InstrumentSerif-Italic.woff2', 'italic')}</style>`;
+const figtree = fs.readFileSync(path.join(__dirname, 'fonts', 'figtree-latin.woff2')).toString('base64');
+const fonts = `<style>@font-face { font-family: Figtree; font-weight: 300 900;
+  src: url(data:font/woff2;base64,${figtree}) format('woff2'); }</style>`;
 
-// The master logo lives on main; inline it without its fixed size and title.
+
 const logo = hare => fs.readFileSync(path.join(hare, 'assets/logo.svg'), 'utf8')
   .replace(/<title>.*?<\/title>/, '').replace('width="256" height="256"', '');
 
@@ -26,4 +25,7 @@ async function render(browser, html, file, { width, height, scale = 1, transpare
   await page.close();
 }
 
-module.exports = { chromium, fonts, logo, hareCheckout, render };
+// Multiple raster threads can change pixels at rotated edges between renders.
+const launch = () => chromium.launch({ args: ['--num-raster-threads=1'] });
+
+module.exports = { launch, fonts, logo, hareCheckout, render };
