@@ -1,8 +1,7 @@
 local msg = require 'mp.msg'
 local utils = require 'mp.utils'
 
--- hare.m3u carries options that VLC reads but mpv's playlist reader skips: the referrer some hosts
--- (Patreon's) require, and where to start.
+-- mpv ignores VLC's start time and referrer options in hare.m3u. Some hosts require the referrer.
 mp.add_hook('on_load', 50, function()
   local playlist = mp.get_property('playlist/' .. mp.get_property('playlist-pos') .. '/playlist-path')
   local f = playlist and playlist:match('hare[^/\\]*%.m3u$') and io.open(playlist)
@@ -24,7 +23,7 @@ if not has_ffi then
 end
 local bit = require 'bit'
 
--- Minimal non-blocking TCP over the system socket API, since mpv scripts have no networking of their own.
+-- mpv has no built-in socket API for scripts.
 local net = {}
 if ffi.os == 'Windows' then
   ffi.cdef [[
@@ -41,10 +40,10 @@ if ffi.os == 'Windows' then
     int ioctlsocket(hare_socket s, long cmd, unsigned long *arg);
   ]]
   local ws = ffi.load('ws2_32')
-  local INVALID = ffi.cast('hare_socket', -1)
   local FIONBIO = bit.tobit(0x8004667E)
   ws.WSAStartup(0x0202, ffi.new('char[1024]'))
-  net.valid = function(s) return s ~= INVALID end
+  -- MSVC builds of LuaJIT can convert Lua's -1 to 2^63 instead of INVALID_SOCKET.
+  net.valid = function(s) return ffi.cast('intptr_t', s) ~= -1 end
   net.socket = function() return ws.socket(2, 1, 6) end
   net.bind, net.listen, net.accept, net.close = ws.bind, ws.listen, ws.accept, ws.closesocket
   net.recv = function(s, buf, len) return ws.recv(s, buf, len, 0) end
@@ -223,8 +222,7 @@ local function handle(client)
   respond(client, '503 Service Unavailable', '{}')
 end
 
--- Only wakes the idle handler. Frequent wakes cost CPU, mostly on Windows, so only while Hare is asking
--- (every 2 s when paired).
+-- Wake the idle handler frequently only during active requests to limit CPU use on Windows.
 local wake = mp.add_periodic_timer(0.25, function() end)
 local last_request = -math.huge
 
