@@ -23,6 +23,8 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+      - name: Check GitHub workflows
+        run: ruby .github/check-workflows.rb
       - uses: ./.github/actions/setup
       - run: npm run check:chrome
         env:
