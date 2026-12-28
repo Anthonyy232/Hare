@@ -23,21 +23,26 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
-    "@sveltejs/ts-content-mapper": "^0.2.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@wxt-dev/module-svelte": "^2.0.5",
     "happy-dom": "^21.0.4",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "oxlint-tsgolint": "7.1.2000",
-    "svelte": "^5.62.0",
-    "svelte-check": "^4.8.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "wxt": "^0.21.5"
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "overrides": {
+    "linkedom": {
+      "htmlparser2": "12.0.0"
+    }
   }
 }
