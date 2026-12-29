@@ -71,10 +71,15 @@ jobs:
         run: |
           echo "title=Hare ${TAG#v}" >> "$GITHUB_OUTPUT"
           previous=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          notice=""
+          if [[ "$previous" == v1.* && "$TAG" == v2.* ]]; then
+            notice="**Before updating from Hare 1** — Check your browser version. Hare 2 requires Firefox 153+ or Chromium 130+ (including Chrome and Edge)."
+          fi
           cat > notes.md <<EOF
           ![Hare ${TAG#v}](https://raw.githubusercontent.com/$GITHUB_REPOSITORY/media/releases/$TAG.png)
 
-          <!-- One line per change, written for users: no internals, dependency lists or test counts. Delete empty sections. -->
+          $notice
+          <!-- Put any required steps under **Before updating** here. Describe each change in one line for users and remove empty sections. -->
 
           ### New
 
