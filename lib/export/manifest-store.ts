@@ -1,17 +1,23 @@
 import { browser } from 'wxt/browser';
 import { logger } from '../logger';
-import { isManifestUrl, MANIFEST_URL_PATTERNS, withoutReloadParams } from './manifest-url';
+import { isManifestUrl, MANIFEST_URL_PATTERNS, markLatest, withoutReloadParams } from './manifest-url';
 
 const KEY_PREFIX = 'manifests-';
 const MAX_MANIFESTS = 20;
 const key = (tabId: number) => KEY_PREFIX + tabId;
-type Recordings = Map<string, string[]>;
+type Recordings = Map<string, { urls: string[]; recent: Set<string> }>;
 let recordings: Promise<Recordings> | undefined;
 let writes = Promise.resolve();
 
 function loadRecordings(): Promise<Recordings> {
   recordings ??= browser.storage.session.get<Record<string, string[]>>(null).then(
-    stored => new Map(Object.entries(stored).filter(([name]) => name.startsWith(KEY_PREFIX))),
+    stored => {
+      const records: Recordings = new Map();
+      for (const [name, urls] of Object.entries(stored)) {
+        if (name.startsWith(KEY_PREFIX)) records.set(name, { urls, recent: new Set() });
+      }
+      return records;
+    },
     error => {
       recordings = undefined;
       throw error;
@@ -51,11 +57,19 @@ export function recordManifest(tabId: number, url: string): void {
   const manifest = withoutReloadParams(url);
   const name = key(tabId);
   write(async records => {
-    const urls = records.get(name) ?? [];
-    if (urls.includes(manifest)) return;
-    const next = [...urls, manifest].slice(-MAX_MANIFESTS);
+    const { urls, recent } = records.get(name) ?? { urls: [], recent: new Set<string>() };
+    if (urls.includes(manifest)) {
+      if (recent.size || manifest !== urls.at(-1)) markLatest(recent, manifest);
+      return;
+    }
+    const evicted =
+      urls.length === MAX_MANIFESTS ? (urls.find(url => !recent.has(url)) ?? recent.values().next().value) : undefined;
+    const next = urls.filter(url => url !== evicted);
+    next.push(manifest);
     await browser.storage.session.set({ [name]: next });
-    records.set(name, next);
+    if (evicted) recent.delete(evicted);
+    if (recent.size) recent.add(manifest);
+    records.set(name, { urls: next, recent });
   });
 }
 
@@ -63,7 +77,7 @@ export function forgetManifests(tabId: number): void {
   const name = key(tabId);
   write(async records => {
     if (!records.has(name)) return;
-    records.set(name, []);
+    records.set(name, { urls: [], recent: new Set() });
     await browser.storage.session.remove(name);
     records.delete(name);
   });
@@ -105,8 +119,11 @@ async function isMaster(url: string, signal: AbortSignal): Promise<boolean> {
 
 export async function findManifest(tabId: number, pageManifests: string[]): Promise<string | null> {
   await writes;
-  const stored = (await loadRecordings()).get(key(tabId)) ?? [];
-  const urls = [...new Set([...pageManifests, ...stored])].slice(-MAX_MANIFESTS);
+  const stored = (await loadRecordings()).get(key(tabId));
+  const candidates = new Set([...pageManifests, ...(stored?.urls ?? [])]);
+  const fallback = [...candidates].at(-1) ?? null;
+  for (const url of stored?.recent ?? []) markLatest(candidates, url);
+  const urls = [...candidates].slice(-MAX_MANIFESTS);
   if (urls.length < 2) return urls[0] ?? null;
   const stop = new AbortController();
   const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(2500)]);
@@ -117,5 +134,5 @@ export async function findManifest(tabId: number, pageManifests: string[]): Prom
       return urls[i];
     }
   }
-  return urls.at(-1) ?? null;
+  return fallback;
 }

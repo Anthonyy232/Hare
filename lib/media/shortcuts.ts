@@ -1,5 +1,6 @@
 import { ACTIONS, isShortcutKey, type KeyBinding } from '../keybinds/key-actions';
 import type { ActionTarget } from './controller-contracts';
+import { getShadowRoot } from './detector';
 import { dispatchAction } from './frame-actions';
 
 function isInputElement(element: Element): boolean {
@@ -18,7 +19,15 @@ export function listenForShortcuts(getControllers: () => ActionTarget[], getBind
     const binding = getBindings().find(binding => binding.key === event.code);
     if (!binding) return;
     if (event.repeat && !ACTIONS[binding.action].repeat) return;
-    if (event.composedPath().some(target => target instanceof Element && isInputElement(target))) return;
+    const path = event.composedPath();
+    if (path.some(target => target instanceof Element && isInputElement(target))) return;
+    let focused = path[0];
+    while (focused instanceof Element) {
+      const inner = getShadowRoot(focused)?.activeElement;
+      if (!inner) break;
+      if (isInputElement(inner)) return;
+      focused = inner;
+    }
     if (!dispatchAction(getControllers(), binding.action, binding.value)) return;
 
     if (binding.force) {

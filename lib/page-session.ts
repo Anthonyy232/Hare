@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { ContentScriptContext } from '#imports';
-import { describeStream } from './export/stream';
+import { describeStream, hasStream } from './export/stream';
 import { logger } from './logger';
 import type { VideoController } from './media/controller';
 import { listenForChildPointers } from './media/cross-frame-pointer';
@@ -93,7 +93,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         return { success };
       }
       case 'GET_STREAM': {
-        const media = primaryMedia(await findControllers(true))?.media;
+        const media = primaryMedia((await findControllers(true)).filter(hasStream))?.media;
         return media ? describeStream(media) : null;
       }
       case 'SYNC_ACTIVATE':

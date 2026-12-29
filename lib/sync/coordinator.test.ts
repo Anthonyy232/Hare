@@ -200,6 +200,13 @@ describe('SyncCoordinator', () => {
       expect(sent('SYNC_PAUSE')).toEqual([{ tabId: 2, payload: {}, frameId: 0 }]);
     });
 
+    it('keeps both players paused after matching a stalled B to paused A', async () => {
+      await startPair(1, 2, { paused: true }, { buffering: true });
+      answer('SYNC_GET_POSITION', () => position({ paused: true }));
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(sent('SYNC_PLAY')).toEqual([]);
+    });
+
     it('refuses a second start while one is in progress', async () => {
       const late = Promise.withResolvers<unknown>();
       answer('SYNC_ACTIVATE', () => late.promise);

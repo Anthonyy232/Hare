@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { browser } from 'wxt/browser';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { describeStream } from './stream';
 
 describe('recorded stream manifests', () => {
   let store: typeof import('./manifest-store');
@@ -133,6 +134,49 @@ describe('recorded stream manifests', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(fetch.mock.calls[0][1].headers).toEqual({ Range: 'bytes=0-127' });
     expect(fetch.mock.calls[2][1].headers).toBeUndefined();
+  });
+
+  it.each([
+    ['page only', 'abav', '', 'a'],
+    ['worker only', '', 'abav', 'a'],
+    ['both sources', 'abav', 'abav', 'a'],
+    ['older recordings', 'abav', 'abv', 'a'],
+    ['older page entries', 'abv', 'abav', 'a'],
+    ['a new channel after a revisit', '', 'abacv', 'c'],
+    ['a variant reload before a page-only revisit', 'avvba', 'avvb', 'a'],
+  ])('selects the most recently observed master with %s', async (_, page, worker, expected) => {
+    const url = (name: string) => `https://media.test/${name}.m3u8`;
+    vi.stubGlobal(
+      'fetch',
+      async (name: string) => new Response(name === url('v') ? '#EXTINF:4,' : '#EXT-X-STREAM-INF:BANDWIDTH=1'),
+    );
+    vi.spyOn(performance, 'getEntriesByType').mockReturnValue(
+      [...page].map(name => ({ name: url(name) })) as PerformanceEntry[],
+    );
+    for (const name of worker) store.recordManifest(1, url(name));
+    const { manifests } = describeStream(document.createElement('video'));
+    expect(await store.findManifest(1, manifests)).toBe(url(expected));
+  });
+
+  it('keeps a revisited master when a new variant exceeds capacity', async () => {
+    const a = 'https://media.test/a.m3u8';
+    const b = 'https://media.test/b.m3u8';
+    const variant = (index: number) => `https://media.test/variant-${index}.m3u8`;
+    vi.stubGlobal(
+      'fetch',
+      async (url: string) => new Response(url === a || url === b ? '#EXT-X-STREAM-INF:' : '#EXTINF:4,'),
+    );
+    const writes = vi.spyOn(browser.storage.session, 'set');
+    store.recordManifest(1, a);
+    for (let i = 0; i < 18; i++) store.recordManifest(1, variant(i));
+    store.recordManifest(1, b);
+    store.recordManifest(1, a);
+    store.recordManifest(1, variant(18));
+    expect(await store.findManifest(1, [])).toBe(a);
+    expect(writes).toHaveBeenCalledTimes(21);
+    const { 'manifests-1': stored } = await browser.storage.session.get<Record<string, string[]>>('manifests-1');
+    expect(stored).toHaveLength(20);
+    expect(stored).not.toContain(variant(0));
   });
 
   it('stops earlier probes once the newest master is known', async () => {

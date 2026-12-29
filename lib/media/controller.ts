@@ -282,7 +282,6 @@ export class VideoController implements PointerTarget {
   }
 
   private enforceSpeedIfNeeded(): void {
-    if (!this.isEnforcingSpeed) return;
     const now = Date.now();
     if (now - this.lastEnforcementTime < ENFORCEMENT_DEBOUNCE_MS) return;
     if (sameSpeed(this.speed, this.targetSpeed)) return;
@@ -300,8 +299,14 @@ export class VideoController implements PointerTarget {
     if (this.isEnforcingSpeed || isTransient) this.keepPagePlayerFromResettingRate(event);
     this.updateSpeedDisplay();
     if (isTransient) return;
-    if (!this.isEnforcingSpeed) this.targetSpeed = this.speed;
-    this.enforceSpeedIfNeeded();
+    if (this.isEnforcingSpeed) {
+      this.enforceSpeedIfNeeded();
+      return;
+    }
+    const speed = this.speed;
+    if (this.targetSpeed === speed) return;
+    this.targetSpeed = speed;
+    this.intendedSpeedListener?.(speed);
   };
 
   private keepPagePlayerFromResettingRate(rateChange: Event): void {

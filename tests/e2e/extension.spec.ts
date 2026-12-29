@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { defaultKeyBindings } from '../../lib/keybinds/key-actions';
 import {
   expect,
   failNextStorageSet,
@@ -55,6 +56,32 @@ test('shortcuts leave inputs, rich text, shadow inputs, and modified keys alone'
   expect(await rate(page)).toBe(1);
   await expect(page.locator('.hare-speed')).toBeVisible();
 });
+
+for (const force of [false, true]) {
+  test(`typing in a closed shadow input leaves speed alone with override ${force}`, async ({ extension }) => {
+    await setSettings(extension.worker, {
+      keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force })),
+    });
+    const page = await openVideo(extension.context);
+    const input = await page.evaluateHandle(() => {
+      const host = document.body.appendChild(document.createElement('comment-editor'));
+      const root = host.attachShadow({ mode: 'closed' });
+      const input = root.appendChild(document.createElement('input'));
+      input.focus();
+      return input;
+    });
+    await page.keyboard.type('d');
+    expect(await input.evaluate(field => field.value)).toBe('d');
+    expect(await rate(page)).toBe(1);
+    await input.evaluate(field => {
+      const button = document.createElement('button');
+      field.after(button);
+      button.focus();
+    });
+    await page.keyboard.press('d');
+    await expect.poll(() => rate(page)).toBeCloseTo(1.1);
+  });
+}
 
 test('a player loses its controller while it plays a MediaStream', async ({ extension }) => {
   const page = await openVideo(extension.context);
@@ -210,6 +237,19 @@ async function openInPlayer(popup: Page): Promise<string> {
   await expect.poll(() => popup.evaluate(() => (globalThis as any).opened)).toBe(7);
   return popup.evaluate(() => (globalThis as any).playlist);
 }
+
+test('popup exports the embedded player position past an empty parent video', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  await page.evaluate(() => document.body.append(document.createElement('video')));
+  await expect(page.locator('hare-controller')).toHaveCount(1);
+  const video = page.frameLocator('iframe').locator('video');
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(60);
+  await video.evaluate((el: HTMLVideoElement) => {
+    el.currentTime = 32;
+  });
+  const popup = await openUI(extension, 'popup', page);
+  expect(await openInPlayer(popup)).toContain('#EXTVLCOPT:start-time=32\nhttp://localhost:41739/media.wav\n');
+});
 
 test('popup recovers when the downloads permission request fails', async ({ extension }) => {
   const page = await openVideo(extension.context);
@@ -612,8 +652,12 @@ test('sync pairs two tabs, relays play/pause/rate/seek, and stops on close', asy
   expect((await rpc(popup, 'GET_SYNC_STATUS')).bAheadOfASeconds).toBeCloseTo(5);
   await play(a);
   await expect.poll(() => paused(b)).toBe(false);
+  await a.locator('video').evaluate((video: HTMLVideoElement) => {
+    video.playbackRate = 1.5;
+  });
+  await expect.poll(() => rate(b)).toBeCloseTo(1.5);
   await a.keyboard.press('d');
-  await expect.poll(() => rate(b)).toBeCloseTo(1.1);
+  await expect.poll(() => rate(b)).toBeCloseTo(1.6);
   await pause(a);
   await expect.poll(() => paused(b)).toBe(true);
   await seek(a, 20);

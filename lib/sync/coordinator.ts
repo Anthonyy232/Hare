@@ -277,7 +277,7 @@ export class SyncCoordinator {
     this.startDriftCorrection();
     void this.persistSession();
     if (a.buffering) void this.handleBufferingStart('A', positionA);
-    if (b.buffering) void this.handleBufferingStart('B', positionB);
+    if (!a.paused && b.buffering) void this.handleBufferingStart('B', positionB);
     logger.debug('Sync session started', {
       tabA: videoA.tabId,
       tabB: videoB.tabId,

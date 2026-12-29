@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../settings/schema';
+import { SyncAgent } from '../sync/agent';
 import { VideoController } from './controller';
 import { safeMedia } from './safe-media';
 import { getSiteHandler } from './site-handlers';
@@ -105,6 +106,23 @@ describe('controller', () => {
     controller.setSpeed(3);
     vi.advanceTimersToNextFrame();
     expect(osdText()).toBe('Speed limited to 2.00×');
+  });
+  it('relays an adopted player rate once and restores it after drift correction', () => {
+    const relay = vi.fn();
+    const agent = new SyncAgent(controller, relay);
+    video.playbackRate = 1.5;
+    video.dispatchEvent(new Event('ratechange'));
+    expect(relay).toHaveBeenCalledWith(expect.objectContaining({ action: 'ratechange', rate: 1.5 }));
+    agent.correctRate(0.05, 500);
+    video.dispatchEvent(new Event('ratechange'));
+    vi.advanceTimersByTime(500);
+    expect(video.playbackRate).toBe(1.5);
+    video.dispatchEvent(new Event('ratechange'));
+    agent.matchRate(2);
+    video.playbackRate = 1;
+    video.dispatchEvent(new Event('ratechange'));
+    expect(relay).toHaveBeenCalledOnce();
+    agent.destroy();
   });
   it('puts back the chosen speed when the page resets it', () => {
     controller.setSpeed(2);
