@@ -305,6 +305,10 @@ test('forced shortcuts override page listeners but never intercept typing', asyn
   const seen = await siteKeys();
   await page.keyboard.press('d');
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
+  await page.keyboard.down('v');
+  await page.keyboard.down('v');
+  await page.keyboard.up('v');
+  await expect(page.locator('.hare-speed')).toBeHidden();
   expect(await siteKeys()).toBe(seen);
   await page.getByRole('textbox', { name: 'Comment' }).fill('d');
   await page.getByRole('textbox', { name: 'Comment' }).press('d');

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { browser } from 'wxt/browser';
 import { DEFAULT_SETTINGS } from '../settings/schema';
 import type { HitmapButton } from './controller-contracts';
-import { dispatchAction } from './frame-actions';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
 
@@ -47,13 +47,13 @@ describe('media lifecycle', () => {
     await Promise.resolve();
     expect(publishedIds()).toEqual(new Set([first.id, second.id]));
     parent.postMessage.mockClear();
-    dispatchAction([first, second], 'display', 0);
+    registry.actions.dispatch('display', 0);
     await Promise.resolve();
     expect(parent.postMessage).toHaveBeenCalledOnce();
     expect(publishedIds().size).toBe(0);
     expect(vi.getTimerCount()).toBe(timers);
 
-    dispatchAction([first, second], 'display', 0);
+    registry.actions.dispatch('display', 0);
     await Promise.resolve();
     expect(publishedIds()).toEqual(new Set([first.id, second.id]));
     first.press('display');
@@ -98,6 +98,26 @@ describe('media lifecycle', () => {
     await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
     expect(parent.postMessage).toHaveBeenLastCalledWith({ __hareHitmap: true, buttons: [] }, '*');
     expect(vi.getTimerCount()).toBe(timers);
+  });
+
+  it('reports the first player and withdraws the last one, even with hidden controls', async () => {
+    const send = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
+    const frame = { frameId: 4, parentFrameId: 2 };
+    const settings = { ...DEFAULT_SETTINGS, startHidden: true };
+    document.body.innerHTML = '<video></video><video></video>';
+    registry = new MediaRegistry(settings, handler, invalidated, frame);
+    const media = (available: boolean) => ({
+      type: 'RELAY_FRAME',
+      targets: [2],
+      message: { type: 'FRAME_MEDIA', frameId: 4, available },
+    });
+    expect(send).toHaveBeenCalledExactlyOnceWith(media(true));
+    document.querySelector('video')!.remove();
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(send).toHaveBeenCalledOnce();
+    document.querySelector('video')!.remove();
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(send).toHaveBeenLastCalledWith(media(false));
   });
 
   it('measures the whole batch before any controller changes the layout', async () => {

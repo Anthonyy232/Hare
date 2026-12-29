@@ -161,6 +161,62 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
+function shortcutReachesPage(page: Page) {
+  return page.evaluate(() =>
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true, cancelable: true })),
+  );
+}
+
+test('an override follows hidden players through nested frames and navigation', async ({ extension }) => {
+  await extension.context.addInitScript(() => {
+    window.addEventListener('pagehide', event => event.stopImmediatePropagation(), true);
+    window.addEventListener('message', event => event.stopImmediatePropagation(), true);
+  });
+  await setSettings(extension.worker, {
+    startHidden: true,
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame');
+  const frame = page.frameLocator('iframe');
+  const changeFrame = (query: string) =>
+    page.locator('iframe').evaluate((element: HTMLIFrameElement, search) => {
+      const url = new URL(element.src);
+      url.search = search;
+      element.src = url.href;
+    }, query);
+
+  await expect(frame.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  await changeFrame('?empty');
+  await expect(frame.locator('video')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+
+  await changeFrame('?frame');
+  const nested = frame.frameLocator('iframe');
+  await expect(nested.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await expect(nested.locator('.hare-speed')).toHaveText('1.10×');
+  await frame.locator('iframe').evaluate(element => element.remove());
+  await expect(frame.locator('iframe')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+});
+
+test('an embedded player in a shadow root releases its override on navigation', async ({ extension }) => {
+  await setSettings(extension.worker, {
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame&shadow');
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await page.locator('iframe').evaluate((element: HTMLIFrameElement) => {
+    element.src += '?empty';
+  });
+  await expect(frame.locator('video')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+});
+
 async function watchFrameControls(page: Page) {
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('.hare-speed')).toBeVisible();

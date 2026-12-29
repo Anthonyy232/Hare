@@ -27,13 +27,14 @@
           document.getElementById('test-video').src = URL.createObjectURL(new MediaSource());
         }
         if (params.has('empty') || params.has('frame')) document.getElementById('player').remove();
+        const shadow = document.getElementById('shadow-host').attachShadow({ mode: 'open' });
+        shadow.innerHTML = '<div id="nested-host"></div>';
         if (params.has('frame')) {
           const frame = document.createElement('iframe');
           frame.src = 'http://localhost:41739/video.html';
           frame.width = '700'; frame.height = '500'; frame.title = 'Embedded player';
-          document.body.append(frame);
+          (params.has('shadow') ? shadow : document.body).append(frame);
         }
-        document.getElementById('shadow-host').attachShadow({ mode: 'open' }).innerHTML = '<div id="nested-host"></div>';
     </script>
 </body>
 </html>

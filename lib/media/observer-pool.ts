@@ -18,6 +18,7 @@ export class ObserverPool {
     private onMediaFound: (media: HTMLMediaElement[]) => void,
     private onNodesRemoved: () => void,
     private includeAudio = false,
+    private onFrame?: () => void,
   ) {}
 
   scan(): Promise<void> {
@@ -65,7 +66,7 @@ export class ObserverPool {
   private async walk(roots: ParentNode[]): Promise<void> {
     if (this.stopped) return;
     let start = performance.now();
-    for (const media of scanMediaTree(roots, this.includeAudio, shadow => this.attach(shadow))) {
+    for (const media of scanMediaTree(roots, this.includeAudio, shadow => this.attach(shadow), this.onFrame)) {
       if (media.length) this.onMediaFound(media);
       if (performance.now() - start >= SCAN_BUDGET_MS) {
         await scheduler.yield();

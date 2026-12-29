@@ -5,10 +5,10 @@ import { logger } from './logger';
 import type { VideoController } from './media/controller';
 import { listenForChildPointers } from './media/cross-frame-pointer';
 import { primaryMedia } from './media/detector';
-import { listenForParentActions } from './media/frame-actions';
 import { MediaRegistry } from './media/registry';
 import { listenForShortcuts } from './media/shortcuts';
 import { getSiteHandler } from './media/site-handlers';
+import type { Replies } from './messages';
 import { messageListener, sendToBackground, withTimeout } from './messaging';
 import { isBlacklisted } from './settings/blacklist';
 import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
@@ -19,7 +19,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   const sync = new SyncEndpoint();
   let settings: Settings = DEFAULT_SETTINGS;
   let settingsVersion = 0;
-  let pageHostname: string | undefined;
+  let page: Replies['GET_PAGE_CONTEXT'] | undefined;
   let inBackForwardCache = false;
   let cleanedUp = false;
   let running: { registry: MediaRegistry; stopInput: () => void } | null = null;
@@ -32,22 +32,21 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
 
   const reconcile = (): void => {
     const shouldRun =
-      pageHostname !== undefined &&
+      page !== undefined &&
       settings.enabled &&
       !inBackForwardCache &&
       !cleanedUp &&
-      !isBlacklisted(settings.blacklist, location.hostname, pageHostname);
+      !isBlacklisted(settings.blacklist, location.hostname, page.hostname || location.hostname);
     if (running && !shouldRun) {
       running.stopInput();
       sync.deactivate(true);
       running.registry.destroy();
       running = null;
     } else if (!running && shouldRun) {
-      const registry = new MediaRegistry(settings, getSiteHandler(), sync.invalidateSource);
+      const registry = new MediaRegistry(settings, getSiteHandler(), sync.invalidateSource, page?.frame);
       const stops = [
-        listenForShortcuts(connectedControllers, () => settings.keyBindings),
+        listenForShortcuts(registry.actions.dispatch, () => settings.keyBindings),
         listenForChildPointers(),
-        listenForParentActions(connectedControllers),
       ];
       running = {
         registry,
@@ -77,6 +76,14 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
 
   const onMessage = messageListener(async message => {
     switch (message.type) {
+      case 'QUERY_CHILD_MEDIA':
+        running?.registry.actions.announce();
+        return { success: running !== null };
+      case 'FRAME_MEDIA':
+        running?.registry.actions.updateChild(message.frameId, message.available);
+        return { success: running !== null };
+      case 'FRAME_SHORTCUT':
+        return { success: running?.registry.actions.dispatch(message.action, message.value) ?? false };
       case 'GET_STATUS': {
         return { speeds: (await findControllers(message.poll)).map(controller => controller.speed) };
       }
@@ -124,17 +131,17 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('pageshow', handlePageShow);
 
-  const [, hostname] = await Promise.all([
+  const [, context] = await Promise.all([
     readSettings(),
     window.top === window
-      ? location.hostname
+      ? undefined
       : withTimeout(sendToBackground({ type: 'GET_PAGE_CONTEXT' })).then(
-          reply => (!('error' in reply) && reply.hostname) || location.hostname,
-          () => location.hostname,
+          reply => ('error' in reply ? undefined : reply),
+          () => undefined,
         ),
   ]);
   if (cleanedUp) return;
-  pageHostname = hostname;
+  page = context ?? { hostname: location.hostname };
   browser.runtime.onMessage.addListener(onMessage);
   reconcile();
 }

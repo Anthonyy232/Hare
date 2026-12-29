@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dispatchAction, listenForParentActions } from './frame-actions';
+import { browser } from 'wxt/browser';
+import { connectFrameActions } from './frame-actions';
+
+const post = (source: unknown, data: unknown) =>
+  window.dispatchEvent(new MessageEvent('message', { source: source as Window, data }));
 
 describe('actions from the parent frame', () => {
   const controller = { id: 'hare-test', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
@@ -8,26 +12,23 @@ describe('actions from the parent frame', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(window, 'parent', 'get').mockReturnValue(parent);
-    stop = listenForParentActions(() => [controller]);
+    stop = connectFrameActions(() => [controller]).stop;
   });
   afterEach(() => {
     stop();
     vi.restoreAllMocks();
   });
-  const post = (source: unknown, data: unknown) =>
-    window.dispatchEvent(new MessageEvent('message', { source: source as Window, data }));
 
-  it('runs shortcuts and button presses from the direct parent', () => {
+  it('only accepts targeted button presses from the parent page', () => {
     post(parent, { __hareAction: true, action: 'faster', value: 0.5 });
     post(parent, { __hareAction: true, action: 'slower', controllerId: 'hare-test', value: 9 });
-    expect(controller.perform).toHaveBeenCalledWith('faster', 0.5);
+    expect(controller.perform).not.toHaveBeenCalled();
     expect(controller.press).toHaveBeenCalledWith('slower');
   });
 
   it('ignores actions from any other window and malformed actions', () => {
-    post(window, { __hareAction: true, action: 'faster', value: 1 });
-    post(parent, { __hareAction: true, action: 'faster', value: -1 });
-    post(parent, { __hareAction: true, action: 'explode', value: 1 });
+    post(window, { __hareAction: true, action: 'faster', controllerId: 'hare-test' });
+    post(parent, { __hareAction: true, action: 'explode', controllerId: 'hare-test' });
     post(parent, { __hareAction: true, action: 'faster', controllerId: 5, value: 1 });
     expect(controller.perform).not.toHaveBeenCalled();
     expect(controller.press).not.toHaveBeenCalled();
@@ -37,13 +38,26 @@ describe('actions from the parent frame', () => {
 describe('dispatching a shortcut', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('relays to child frames only when this frame has no controllers', () => {
-    const send = vi.fn();
-    vi.spyOn(window, 'frames', 'get').mockReturnValue({ length: 1, 0: { postMessage: send } } as unknown as Window);
-    const controller = { perform: vi.fn() };
-    expect(dispatchAction([controller], 'faster', 0.1)).toBe(true);
+  it('relays to frames with media only when no local player can handle the shortcut', () => {
+    const send = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
+    const controller = { id: 'local', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
+    const controllers = [controller];
+    const actions = connectFrameActions(() => controllers);
+    actions.updateChild(2, true);
+    actions.updateChild(3, true);
+    expect(actions.dispatch('faster', 0.1)).toBe(true);
+    expect(controller.perform).toHaveBeenCalledWith('faster', 0.1);
     expect(send).not.toHaveBeenCalled();
-    expect(dispatchAction([], 'faster', 0.1)).toBe(true);
-    expect(send).toHaveBeenCalledWith({ __hareAction: true, action: 'faster', value: 0.1 }, '*');
+    controllers.pop();
+    actions.updateChild(2, false);
+    expect(actions.dispatch('faster', 0.1)).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      type: 'RELAY_FRAME',
+      targets: [3],
+      message: { type: 'FRAME_SHORTCUT', action: 'faster', value: 0.1 },
+    });
+    actions.updateChild(3, false);
+    expect(actions.dispatch('faster', 0.1)).toBe(false);
+    actions.stop();
   });
 });

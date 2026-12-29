@@ -17,6 +17,7 @@ export function* scanMediaTree(
   roots: ParentNode[],
   includeAudio: boolean,
   onShadow: (shadow: ShadowRoot) => void,
+  onFrame?: () => void,
 ): Generator<HTMLMediaElement[]> {
   let visited = 0;
   let batch: HTMLMediaElement[] = [];
@@ -39,6 +40,7 @@ export function* scanMediaTree(
     const walker = document.createNodeIterator(current, NodeFilter.SHOW_ELEMENT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const element = node as Element;
+      if (element.localName === 'iframe' || element.localName === 'frame') onFrame?.();
       if (
         current !== document &&
         (element.localName === 'video' || (includeAudio && element.localName === 'audio')) &&

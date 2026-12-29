@@ -1,6 +1,8 @@
+import type { FrameContext } from '../messages';
 import type { Settings } from '../settings/schema';
 import { VideoController } from './controller';
 import { createHitmapPublisher } from './cross-frame-pointer';
+import { connectFrameActions } from './frame-actions';
 import { ObserverPool } from './observer-pool';
 import type { SiteHandler } from './site-handlers';
 
@@ -18,12 +20,15 @@ export class MediaRegistry {
   private readonly scheduleHitmapRefresh =
     window.parent === window ? undefined : createHitmapPublisher(() => this.connectedControllers());
   private destroyed = false;
+  readonly actions;
 
   constructor(
     private settings: Settings,
     private readonly siteHandler: SiteHandler,
     private readonly onSourceInvalidated: (media: HTMLMediaElement) => void,
+    frame?: FrameContext,
   ) {
+    this.actions = connectFrameActions(() => this.connectedControllers(), frame);
     this.observer = this.createObserver();
     void this.rescan();
   }
@@ -54,6 +59,7 @@ export class MediaRegistry {
       for (const media of this.entries.keys()) {
         if (media instanceof HTMLAudioElement && !settings.enableAudio) this.remove(media);
       }
+      this.actions.refresh();
       this.observer = this.createObserver();
       void this.rescan();
     }
@@ -65,6 +71,7 @@ export class MediaRegistry {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.actions.stop();
     this.observer.disconnect();
     for (const media of this.entries.keys()) this.remove(media);
   }
@@ -74,14 +81,17 @@ export class MediaRegistry {
       media => this.register(media),
       () => this.checkPlayers(false),
       this.settings.enableAudio,
+      this.actions.queryChildren,
     );
   }
 
   private checkPlayers(repair: boolean): void {
+    const size = this.entries.size;
     for (const [media, entry] of this.entries) {
       if (!media.isConnected) this.remove(media);
       else if (repair && entry instanceof VideoController) entry.verifyAndRepairPosition();
     }
+    if (size !== this.entries.size) this.actions.refresh();
   }
 
   private onFullscreenChange = () => VideoController.mountAll(this.connectedControllers());
@@ -92,7 +102,10 @@ export class MediaRegistry {
       const controller = this.consider(media);
       if (controller) controllers.push(controller);
     }
-    if (controllers.length) VideoController.mountAll(controllers);
+    if (controllers.length) {
+      VideoController.mountAll(controllers);
+      this.actions.refresh(true);
+    }
   }
 
   private consider(media: HTMLMediaElement): VideoController | undefined {
@@ -132,6 +145,7 @@ export class MediaRegistry {
     } else {
       this.remove(media);
       this.register([media]);
+      this.actions.refresh();
     }
   };
 
