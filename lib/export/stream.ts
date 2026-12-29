@@ -6,6 +6,7 @@ export interface StreamInfo {
   src: string | null;
   page: string;
   encrypted: boolean;
+  paused: boolean;
   time: number;
   manifests: string[];
 }
@@ -33,6 +34,7 @@ export function describeStream(media: HTMLMediaElement): StreamInfo {
     src,
     page: location.href,
     encrypted,
+    paused: media.paused,
     time: Number.isFinite(media.duration) ? safeMedia.getCurrentTime(media) : 0,
     manifests: [...manifests],
   };

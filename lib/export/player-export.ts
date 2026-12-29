@@ -42,9 +42,10 @@ async function playerUrl(tabId: number, media: StreamInfo): Promise<string> {
 }
 
 export async function exportToPlayer(tabId: number): Promise<'opened' | 'saved'> {
-  const media = (await askEveryFrame(tabId, { type: 'GET_STREAM' })).find(
+  const streams = (await askEveryFrame(tabId, { type: 'GET_STREAM' })).filter(
     (reply): reply is StreamInfo => !('error' in reply),
   );
+  const media = streams.find(stream => stream.paused === false) ?? streams[0];
   if (!media) throw new Error('This tab has no video that can play outside the browser.');
   const url = await playerUrl(tabId, media);
   const { title = '' } = await browser.tabs.get(tabId);
