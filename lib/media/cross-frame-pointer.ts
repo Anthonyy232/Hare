@@ -92,7 +92,7 @@ export function listenForChildPointers(): () => void {
 
   const hitTestChildFrames = ({ clientX, clientY }: MouseEvent): { source: Window; button: HitmapButton } | null => {
     for (const [source, { iframe, buttons }] of childHitmaps) {
-      if (!iframe.isConnected) {
+      if (!iframe.isConnected || iframe.contentWindow !== source) {
         forget(source);
         continue;
       }

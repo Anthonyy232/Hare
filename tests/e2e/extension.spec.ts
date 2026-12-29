@@ -161,34 +161,89 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
-test('forwards a click over an expanded cross-origin player and retires its buttons on blur', async ({ extension }) => {
-  const page = await openVideo(extension.context, '?frame');
+async function watchFrameControls(page: Page) {
   const frame = page.frameLocator('iframe');
   await expect(frame.locator('.hare-speed')).toBeVisible();
   await page.evaluate(() => {
     const iframe = document.querySelector('iframe')!;
     window.addEventListener('message', event => {
       if (event.source === iframe.contentWindow && event.data?.__hareHitmap) {
-        iframe.dataset.buttons = String(event.data.buttons.length);
+        const ids = event.data.buttons.map((button: { controllerId: string }) => button.controllerId);
+        iframe.dataset.expanded = String(new Set(ids).size);
       }
     });
   });
-  await frame.locator('.hare-speed').focus();
-  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', /^[1-9]/);
-  const button = await frame.getByRole('button', { name: 'Increase speed', exact: true }).boundingBox();
-  const clickOverlay = () =>
-    page.evaluate(
-      ({ x, y, width, height }) =>
-        document.body.dispatchEvent(
-          new MouseEvent('click', { clientX: x + width / 2, clientY: y + height / 2, bubbles: true, cancelable: true }),
-        ),
-      button!,
-    );
-  expect(await clickOverlay()).toBe(false);
-  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  return frame;
+}
+
+test('iframe hitmaps keep focused and hovered players until each collapses', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = await watchFrameControls(page);
+  await frame.locator('#player').evaluate(player => {
+    player.style.height = '140px';
+    player.querySelector('video')!.height = 140;
+    const second = document.createElement('div');
+    second.style.position = 'relative';
+    second.innerHTML = '<video width="640" height="140" src="/media.wav"></video>';
+    player.after(second);
+  });
+  const speeds = frame.locator('.hare-speed');
+  await speeds.first().focus();
+  await speeds.nth(1).hover();
+  const iframe = page.locator('iframe');
+  await expect(iframe).toHaveAttribute('data-expanded', '2');
+  await frame.locator('h1').hover();
+  await expect(frame.locator('.hare-controls').nth(1)).toBeHidden();
+  await expect(iframe).toHaveAttribute('data-expanded', '1');
   await frame.locator('input').focus();
-  await expect(page.locator('iframe')).toHaveAttribute('data-buttons', '0');
-  expect(await clickOverlay()).toBe(true);
+  await expect(iframe).toHaveAttribute('data-expanded', '0');
+});
+
+test('forwards overlay clicks only to expanded controls in the current iframe window', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = await watchFrameControls(page);
+  const iframe = page.locator('iframe');
+  const expand = async () => {
+    await frame.locator('.hare-speed').focus();
+    await expect(iframe).toHaveAttribute('data-expanded', '1');
+  };
+  await expand();
+  const button = await frame.getByRole('button', { name: 'Increase speed', exact: true }).boundingBox();
+  const overlay = await page.evaluateHandle(({ x, y, width, height }) => {
+    const overlay = document.body.appendChild(document.createElement('button'));
+    overlay.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+    overlay.onpointerdown = () => {
+      overlay.textContent += 'press ';
+    };
+    overlay.onclick = event => {
+      if (!event.defaultPrevented) overlay.textContent += 'click ';
+    };
+    return overlay;
+  }, button!);
+  await overlay.click();
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  expect(await overlay.textContent()).toBe('');
+  await frame.locator('input').focus();
+  await expect(iframe).toHaveAttribute('data-expanded', '0');
+  await overlay.click();
+  expect(await overlay.textContent()).toBe('press click ');
+  await expand();
+  const replaced = await iframe.evaluate((element: HTMLIFrameElement) => {
+    const previous = element.contentWindow;
+    element.remove();
+    delete element.dataset.expanded;
+    document.body.append(element);
+    return !!element.contentWindow && previous !== element.contentWindow;
+  });
+  expect(replaced).toBe(true);
+  await expect(frame.locator('.hare-speed')).toBeVisible();
+  await expect(frame.locator('video')).toHaveJSProperty('playbackRate', 1);
+  await overlay.click();
+  expect(await overlay.textContent()).toBe('press click press click ');
+  await expand();
+  await overlay.click();
+  await expect(frame.locator('video')).toHaveJSProperty('playbackRate', 1.1);
+  expect(await overlay.textContent()).toBe('press click press click ');
 });
 
 test('retry in the popup discovers a silently attached player immediately', async ({ extension }) => {

@@ -223,7 +223,7 @@ export class VideoController implements PointerTarget {
 
   getButtonHitmap(): HitmapButton[] {
     const buttons: HitmapButton[] = [];
-    if (this.destroyed || this.hidden || !this.controls) return buttons;
+    if (this.destroyed || this.hidden || !this.controls?.checkVisibility()) return buttons;
     for (const button of this.controls.children) {
       const action = button.getAttribute('data-action');
       if (!isKeyAction(action)) continue;
