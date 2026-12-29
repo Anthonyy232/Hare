@@ -8,7 +8,7 @@ Generated images for [Hare](https://github.com/Anthonyy232/Hare), kept off `main
 | `fonts/` | Figtree, under the SIL Open Font License (`fonts/OFL.txt`) |
 | `readme/capture.cjs` | Captures the popup, Sync mode, settings and on-page controller from the built extension into `readme/inputs/` |
 | `readme/build.cjs` | Writes `.github/readme/*.png` and `site/img/*.png` in the checkout from `readme/inputs/`, and `social-preview.png` here, and the Chrome Web Store screenshots (1280x800) and promo tile (440x280) in `store/` |
-| `social-preview.png` | The 1280x640 GitHub social preview |
+| `social-preview.png` | The 1280x640 GitHub social preview, also written to `site/img/social.png` in the app checkout |
 | `releases/banner.cjs` | Writes `releases/v<version>.png` from `releases/banners.json` |
 
 ## Setup
@@ -29,7 +29,7 @@ The commands below use [OxiPNG](https://github.com/oxipng/oxipng/releases/tag/v1
 (cd ../.. && npm ci && npm run build)   # capture loads .output/chrome-mv3
 node readme/capture.cjs ../..           # only when the UI changed
 node readme/build.cjs ../..
-oxipng -o 4 ../../.github/readme/*.png social-preview.png store/screenshot-*.png store/promo-small.png
+oxipng -o 4 ../../.github/readme/*.png social-preview.png ../../site/img/social.png store/screenshot-*.png store/promo-small.png
 ```
 
 The capture serves the e2e fixture page (`tests/e2e/server.mjs`) as `watch.example`, opens two tabs titled "Grand Prix replay: onboard camera" and "Grand Prix replay: live commentary", sets 1.5× from the popup, pairs both tabs in Sync mode, and saves the settings page's Controller display section (single-column layout, 600 px wide) with the preview expanded. It runs in light and dark at 2x, in a throwaway profile. The on-page controller is saved as HTML and CSS (`controller.html`) so the build draws it sharp at any scale.

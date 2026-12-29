@@ -128,7 +128,8 @@ const promo = `${base(false)}<style>
     for (const name of ['popup', 'sync-setup', 'settings']) fs.copyFileSync(`${inputs}/${name}-${scheme}.png`, `${site}/${name}-${scheme}.png`);
   }
   await render(browser, player, `${site}/controller.png`, { width: 440, height: 280, scale: 2 });
-  await render(browser, hero(false, 640, true) + '<style>.card { border-radius: 0; }</style>', path.join(__dirname, '../social-preview.png'), { width: 1280, height: 640 });
+  await render(browser, hero(false, 640, true) + '<style>.card { border-radius: 0; }</style>', path.join(site, 'social.png'), { width: 1280, height: 640 });
+  fs.copyFileSync(path.join(site, 'social.png'), path.join(__dirname, '../social-preview.png'));
   const shots = [hero(false, 800, true) + '<style>.card { border-radius: 0; }</style>', ...Object.values(features('light')).map(storeShot)];
   for (const [i, html] of shots.entries()) await render(browser, html, `${store}/screenshot-${i + 1}.png`, { width: 1280, height: 800 });
   await render(browser, promo, `${store}/promo-small.png`, { width: 440, height: 280 });
