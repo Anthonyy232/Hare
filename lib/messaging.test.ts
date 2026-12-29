@@ -1,5 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { withTimeout } from './messaging';
+import { messageListener, withTimeout } from './messaging';
+
+describe('browser replies', () => {
+  it('keeps the channel open for a failure from an asynchronous handler', async () => {
+    const reply = Promise.withResolvers<unknown>();
+    const listener = messageListener(() => Promise.reject(new Error('Playback failed')));
+    expect(listener({ type: 'SYNC_PLAY', payload: {} }, {}, reply.resolve)).toBe(true);
+    await expect(reply.promise).resolves.toEqual({ success: false, error: 'Playback failed' });
+  });
+
+  it('reports unhandled messages', async () => {
+    const reply = Promise.withResolvers<unknown>();
+    const listener = messageListener(async () => undefined);
+    listener({ type: 'GET_STATUS' }, {}, reply.resolve);
+    await expect(reply.promise).resolves.toEqual({ success: false, error: 'Unknown message type' });
+  });
+});
 
 describe('bounded requests', () => {
   afterEach(() => vi.useRealTimers());

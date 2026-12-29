@@ -9,8 +9,7 @@ import { listenForParentActions } from './media/frame-actions';
 import { MediaRegistry } from './media/registry';
 import { listenForShortcuts } from './media/shortcuts';
 import { getSiteHandler } from './media/site-handlers';
-import type { HareMessage, Reply } from './messages';
-import { failureReply, sendToBackground, withTimeout } from './messaging';
+import { messageListener, sendToBackground, withTimeout } from './messaging';
 import { isBlacklisted } from './settings/blacklist';
 import { DEFAULT_SETTINGS, type Settings } from './settings/schema';
 import { loadSettings, watchSettings } from './settings/settings';
@@ -76,7 +75,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     if (version === settingsVersion) applySettings(stored);
   };
 
-  const handleMessage = async (message: HareMessage): Promise<Reply<HareMessage>> => {
+  const onMessage = messageListener(async message => {
     switch (message.type) {
       case 'GET_STATUS': {
         return { speeds: (await findControllers(message.poll)).map(controller => controller.speed) };
@@ -97,16 +96,9 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
       case 'SYNC_ACTIVATE':
         return sync.activate(findControllers);
       default:
-        return sync.handle(message) ?? { success: false, error: 'Unknown message type' };
+        return sync.handle(message);
     }
-  };
-  const messageListener = (message: HareMessage, _sender: unknown, sendResponse: (reply: unknown) => void): true => {
-    void handleMessage(message).then(sendResponse, error => {
-      logger.warn('Message error:', error, message);
-      sendResponse(failureReply(error));
-    });
-    return true;
-  };
+  });
 
   const cleanup = (): void => {
     if (cleanedUp) return;
@@ -115,7 +107,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
     window.removeEventListener('pageshow', handlePageShow);
     reconcile();
     unwatchSettings();
-    browser.runtime.onMessage.removeListener(messageListener);
+    browser.runtime.onMessage.removeListener(onMessage);
   };
   const handlePageHide = (event: PageTransitionEvent) => {
     if (!event.persisted) return cleanup();
@@ -143,6 +135,6 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
   ]);
   if (cleanedUp) return;
   pageHostname = hostname;
-  browser.runtime.onMessage.addListener(messageListener);
+  browser.runtime.onMessage.addListener(onMessage);
   reconcile();
 }

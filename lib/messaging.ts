@@ -1,8 +1,24 @@
-import { browser } from 'wxt/browser';
-import type { FailureReply, HareMessage, Reply } from './messages';
+import { type Browser, browser } from 'wxt/browser';
+import { logger } from './logger';
+import type { HareMessage, Reply } from './messages';
 
-export function failureReply(error: unknown): FailureReply {
-  return { success: false, error: error instanceof Error ? error.message : String(error) };
+export function messageListener(
+  handle: (message: HareMessage, sender: Browser.runtime.MessageSender) => Promise<Reply<HareMessage> | undefined>,
+) {
+  return (
+    message: HareMessage,
+    sender: Browser.runtime.MessageSender,
+    sendResponse: (reply: Reply<HareMessage>) => void,
+  ): true => {
+    void handle(message, sender).then(
+      reply => sendResponse(reply === undefined ? { success: false, error: 'Unknown message type' } : reply),
+      (error: unknown) => {
+        logger.warn('Message error:', error, message);
+        sendResponse({ success: false, error: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return true;
+  };
 }
 
 export async function withTimeout<T>(request: Promise<T>): Promise<T> {
