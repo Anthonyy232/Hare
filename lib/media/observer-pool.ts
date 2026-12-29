@@ -9,7 +9,7 @@ export class ObserverPool {
   private stopped = false;
   private pending?: Promise<void>;
   private readonly observed = new WeakSet<Document | ShadowRoot>();
-  private added = new Set<Element>();
+  private added = new Set<ParentNode>();
   private hosts = new Set<Element>();
   private removed = false;
   private flushId: number | null = null;
@@ -101,15 +101,16 @@ export class ObserverPool {
     for (const host of this.hosts) {
       if (!host.isConnected || this.added.has(host)) continue;
       const shadow = getShadowRoot(host);
-      if (shadow && this.attach(shadow)) roots.push(shadow);
+      if (shadow && this.attach(shadow) && !this.hasAddedAncestor(host)) roots.push(shadow);
     }
     this.added.clear();
     this.hosts.clear();
     if (roots.length) void this.report(roots.reverse());
   }
 
-  private hasAddedAncestor(node: Element): boolean {
-    for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+  private hasAddedAncestor(node: ParentNode): boolean {
+    for (let parent = node.parentNode; parent; parent = parent.parentNode) {
+      if (parent instanceof ShadowRoot) parent = parent.host;
       if (this.added.has(parent)) return true;
     }
     return false;

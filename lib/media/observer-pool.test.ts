@@ -85,6 +85,23 @@ describe('ObserverPool', () => {
     expect(removed).not.toHaveBeenCalled();
   });
 
+  it('reports a shadow under a newly added ancestor once and observes later insertions', async () => {
+    const found: HTMLMediaElement[] = [];
+    pool = new ObserverPool(media => found.push(...media), vi.fn());
+    await pool.scan();
+    const section = document.createElement('section');
+    const host = section.appendChild(document.createElement('div'));
+    const root = host.attachShadow({ mode: 'open' });
+    const video = root.appendChild(document.createElement('video'));
+    document.body.append(section);
+    host.append(document.createElement('span'));
+    await flush();
+    expect(found).toEqual([video]);
+    const next = root.appendChild(document.createElement('video'));
+    await flush();
+    expect(found).toEqual([video, next]);
+  });
+
   it('observes pre-existing nested shadow roots and signals removals', async () => {
     const found: HTMLMediaElement[] = [];
     const onNodesRemoved = vi.fn();
@@ -132,9 +149,12 @@ describe('ObserverPool', () => {
     await flush();
     expect(removed).toHaveBeenCalledOnce();
     expect(found).not.toHaveBeenCalled();
+    const nested = document.createElement('div');
+    const nestedVideo = nested.attachShadow({ mode: 'open' }).appendChild(document.createElement('video'));
     document.body.append(host);
+    root.append(nested);
     await flush();
-    expect(found).toHaveBeenCalledExactlyOnceWith([light, root.querySelector('video')]);
+    expect(found).toHaveBeenCalledExactlyOnceWith([light, root.querySelector('video'), nestedVideo]);
     root.append(document.createElement('video'));
     await flush();
     expect(found).toHaveBeenCalledTimes(2);
