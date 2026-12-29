@@ -64,7 +64,7 @@ describe('boot', () => {
     const stream = await new Promise(
       resolve => void fakeBrowser.runtime.onMessage.trigger({ type: 'GET_STREAM' }, {}, resolve),
     );
-    expect(stream).toMatchObject({ src: 'https://media.test/new.mp4' });
+    expect(stream).toMatchObject({ src: 'https://media.test/new.mp4', paused: true });
   });
 
   it('polls live controllers between full scans and eventually discovers silent shadow attachments', async () => {

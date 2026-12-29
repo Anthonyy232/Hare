@@ -42,7 +42,16 @@ describe('SyncEndpoint', () => {
       success: true,
       playbackRate: 1.5,
     });
-    expect(endpoint.isFor(controller.media)).toBe(true);
+  });
+
+  it('stops sync only when the paired source changes', async () => {
+    const controller = createController(HTMLMediaElement.HAVE_FUTURE_DATA);
+    await endpoint.activate(async () => [controller]);
+    endpoint.invalidateSource(document.createElement('video'));
+    expect(await endpoint.handle({ type: 'SYNC_GET_POSITION' })).not.toBeNull();
+    endpoint.invalidateSource(controller.media);
+    expect(await endpoint.handle({ type: 'SYNC_GET_POSITION' })).toBeNull();
+    expect(browser.runtime.sendMessage).toHaveBeenCalledExactlyOnceWith({ type: 'STOP_SYNC' });
   });
 
   it.each([

@@ -44,9 +44,7 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
       running.registry.destroy();
       running = null;
     } else if (!running && shouldRun) {
-      const registry = new MediaRegistry(settings, getSiteHandler(), media => {
-        if (sync.isFor(media)) sync.deactivate(true);
-      });
+      const registry = new MediaRegistry(settings, getSiteHandler(), sync.invalidateSource);
       const stops = [
         listenForShortcuts(connectedControllers, () => settings.keyBindings),
         listenForChildPointers(),

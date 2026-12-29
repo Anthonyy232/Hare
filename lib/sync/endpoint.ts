@@ -16,9 +16,9 @@ export class SyncEndpoint {
   private agent: SyncAgent | null = null;
   private keepAlive?: ReturnType<typeof setInterval>;
 
-  isFor(media: HTMLMediaElement): boolean {
-    return this.agent?.media === media;
-  }
+  invalidateSource = (media: HTMLMediaElement): void => {
+    if (this.agent?.media === media) this.deactivate(true);
+  };
 
   handle(message: HareMessage): Promise<Reply<HareMessage>> | undefined {
     switch (message.type) {
