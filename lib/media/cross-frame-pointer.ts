@@ -35,30 +35,25 @@ function isHareHitmapMessage(data: unknown): data is HareHitmapMessage {
 export function createHitmapPublisher(getControllers: () => PointerTarget[]) {
   let lastPublishedJson = '[]';
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending = false;
 
-  const publish = (buttons: HitmapButton[]): void => {
-    const message: HareHitmapMessage = { __hareHitmap: true, buttons };
-    window.parent.postMessage(message, '*');
-  };
-
-  const refresh = (): void => {
+  function refresh(): void {
+    pending = false;
     clearTimeout(timer);
     const buttons = getControllers().flatMap(controller => controller.getButtonHitmap());
     if (buttons.length) timer = setTimeout(refresh, HITMAP_POLL_MS);
     const json = JSON.stringify(buttons);
     if (json === lastPublishedJson) return;
     lastPublishedJson = json;
-    publish(buttons);
-  };
+    const message: HareHitmapMessage = { __hareHitmap: true, buttons };
+    window.parent.postMessage(message, '*');
+  }
 
-  const stop = (): void => {
-    clearTimeout(timer);
-    if (lastPublishedJson !== '[]') {
-      lastPublishedJson = '[]';
-      publish([]);
-    }
+  return () => {
+    if (pending) return;
+    pending = true;
+    queueMicrotask(refresh);
   };
-  return { refresh, stop };
 }
 
 export function listenForChildPointers(): () => void {
@@ -72,6 +67,7 @@ export function listenForChildPointers(): () => void {
       if (!source || source !== event.source) continue;
       if (event.data.buttons.length) {
         childHitmaps.set(source, { iframe, buttons: event.data.buttons });
+        // Reinstalling after a collapse would put the page's capture listeners ahead of ours.
         if (!pointerEvents) {
           pointerEvents = new AbortController();
           const options = { capture: true, signal: pointerEvents.signal };
@@ -79,21 +75,16 @@ export function listenForChildPointers(): () => void {
           document.addEventListener('mousedown', handleEarlyPress, options);
           document.addEventListener('click', handleClick, options);
         }
-      } else forget(source);
+      } else childHitmaps.delete(source);
       break;
     }
   };
 
-  function forget(source: Window): void {
-    if (!childHitmaps.delete(source) || childHitmaps.size) return;
-    pointerEvents?.abort();
-    pointerEvents = undefined;
-  }
-
   const hitTestChildFrames = ({ clientX, clientY }: MouseEvent): { source: Window; button: HitmapButton } | null => {
+    if (!childHitmaps.size) return null;
     for (const [source, { iframe, buttons }] of childHitmaps) {
       if (!iframe.isConnected || iframe.contentWindow !== source) {
-        forget(source);
+        childHitmaps.delete(source);
         continue;
       }
       const rect = iframe.getBoundingClientRect();

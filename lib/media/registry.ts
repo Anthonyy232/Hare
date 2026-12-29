@@ -15,7 +15,7 @@ export class MediaRegistry {
   private observer: ObserverPool;
   private lastScan = -Infinity;
   private checkInterval?: ReturnType<typeof setInterval>;
-  private readonly hitmaps =
+  private readonly scheduleHitmapRefresh =
     window.parent === window ? undefined : createHitmapPublisher(() => this.connectedControllers());
   private destroyed = false;
 
@@ -120,7 +120,7 @@ export class MediaRegistry {
       this.settings,
       this.siteHandler,
       this.sourceChanged,
-      this.hitmaps?.refresh,
+      this.scheduleHitmapRefresh,
     );
     this.entries.set(media, controller);
     return controller;
@@ -146,7 +146,6 @@ export class MediaRegistry {
       clearInterval(this.checkInterval);
       this.checkInterval = undefined;
       document.removeEventListener('fullscreenchange', this.onFullscreenChange);
-      this.hitmaps?.stop();
     }
   }
 }

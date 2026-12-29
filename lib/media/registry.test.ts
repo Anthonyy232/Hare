@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../settings/schema';
+import type { HitmapButton } from './controller-contracts';
+import { dispatchAction } from './frame-actions';
 import { MediaRegistry } from './registry';
 import type { SiteHandler } from './site-handlers';
 
@@ -17,13 +19,52 @@ beforeEach(() => {
   invalidated.mockClear();
   document.body.innerHTML = '<div><video></video><audio></audio></div>';
 });
-afterEach(() => {
+afterEach(async () => {
   registry?.destroy();
+  await Promise.resolve();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
 describe('media lifecycle', () => {
+  it('publishes one map per visibility change and withdraws removed controls before the next poll', async () => {
+    const parent = { postMessage: vi.fn() };
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window);
+    vi.spyOn(Element.prototype, 'checkVisibility').mockReturnValue(true);
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 20, 20));
+    document.body.innerHTML = '<div><video></video></div>'.repeat(2);
+    registry = new MediaRegistry(structuredClone(DEFAULT_SETTINGS), handler, invalidated);
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    const timers = vi.getTimerCount();
+    const [first, second] = registry.connectedControllers();
+    for (const wrapper of document.querySelectorAll('hare-controller')) {
+      wrapper.shadowRoot!.querySelector('.hare-controller')!.dispatchEvent(new Event('mouseenter'));
+    }
+    const publishedIds = () => {
+      const buttons: HitmapButton[] = parent.postMessage.mock.lastCall![0].buttons;
+      return new Set(buttons.map(button => button.controllerId));
+    };
+    await Promise.resolve();
+    expect(publishedIds()).toEqual(new Set([first.id, second.id]));
+    parent.postMessage.mockClear();
+    dispatchAction([first, second], 'display', 0);
+    await Promise.resolve();
+    expect(parent.postMessage).toHaveBeenCalledOnce();
+    expect(publishedIds().size).toBe(0);
+    expect(vi.getTimerCount()).toBe(timers);
+
+    dispatchAction([first, second], 'display', 0);
+    await Promise.resolve();
+    expect(publishedIds()).toEqual(new Set([first.id, second.id]));
+    first.press('display');
+    await Promise.resolve();
+    expect(publishedIds()).toEqual(new Set([second.id]));
+    second.media.remove();
+    await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
+    expect(publishedIds().size).toBe(0);
+    expect(vi.getTimerCount()).toBe(timers);
+  });
+
   it('publishes positions only for expanded controls in child frames and leaves no timers behind', async () => {
     const parent = { postMessage: vi.fn() };
     vi.spyOn(window, 'parent', 'get').mockReturnValue(parent as unknown as Window);
@@ -42,6 +83,7 @@ describe('media lifecycle', () => {
     expect(hitmap).not.toHaveBeenCalled();
     const controls = document.querySelector('hare-controller')!.shadowRoot!.querySelector('.hare-controller')!;
     controls.dispatchEvent(new Event('mouseenter'));
+    await Promise.resolve();
     expect(hitmap).toHaveBeenCalledOnce();
     expect(parent.postMessage).toHaveBeenCalledOnce();
     hitmap.mockReturnValue([]);
@@ -50,6 +92,8 @@ describe('media lifecycle', () => {
     expect(parent.postMessage).toHaveBeenLastCalledWith({ __hareHitmap: true, buttons: [] }, '*');
     hitmap.mockReturnValue([{ controllerId: controller.id, action: 'slower', x: 0, y: 0, w: 20, h: 20 }]);
     controls.dispatchEvent(new Event('mouseenter'));
+    await Promise.resolve();
+    expect(parent.postMessage).toHaveBeenCalledTimes(3);
     video.remove();
     await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
     expect(parent.postMessage).toHaveBeenLastCalledWith({ __hareHitmap: true, buttons: [] }, '*');

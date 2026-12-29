@@ -70,7 +70,7 @@ export class VideoController implements PointerTarget {
     private settings: Settings,
     private readonly siteHandler: SiteHandler,
     onSourceChange?: (media: HTMLMediaElement) => void,
-    private readonly onExpand?: () => void,
+    private readonly onControlsVisibilityChange?: () => void,
   ) {
     this.hidden = settings.startHidden;
     this.targetSpeed = safeMedia.getPlaybackRate(media);
@@ -200,6 +200,7 @@ export class VideoController implements PointerTarget {
       case 'display':
         this.hidden = !this.hidden;
         this.renderVisibility();
+        if (this.controls) this.onControlsVisibilityChange?.();
         return false;
     }
   }
@@ -245,6 +246,7 @@ export class VideoController implements PointerTarget {
     clearTimeout(this.osdTimeout);
     this.wrapper.remove();
     this.releasePositioningContext();
+    if (this.controls) this.onControlsVisibilityChange?.();
   }
 
   private valueFor(action: KeyAction): number {
@@ -274,7 +276,7 @@ export class VideoController implements PointerTarget {
       );
     }
     VideoController.resizeAll([this]);
-    this.onExpand?.();
+    this.onControlsVisibilityChange?.();
   };
 
   private applyPosition(): void {

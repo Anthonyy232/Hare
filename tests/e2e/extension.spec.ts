@@ -212,12 +212,22 @@ test('forwards overlay clicks only to expanded controls in the current iframe wi
   const overlay = await page.evaluateHandle(({ x, y, width, height }) => {
     const overlay = document.body.appendChild(document.createElement('button'));
     overlay.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
-    overlay.onpointerdown = () => {
-      overlay.textContent += 'press ';
-    };
-    overlay.onclick = event => {
-      if (!event.defaultPrevented) overlay.textContent += 'click ';
-    };
+    document.addEventListener(
+      'pointerdown',
+      event => {
+        if (event.target === overlay) overlay.textContent += 'press ';
+      },
+      true,
+    );
+    document.addEventListener(
+      'click',
+      event => {
+        if (event.target !== overlay) return;
+        event.stopImmediatePropagation();
+        if (!event.defaultPrevented) overlay.textContent += 'click ';
+      },
+      true,
+    );
     return overlay;
   }, button!);
   await overlay.click();
@@ -228,6 +238,9 @@ test('forwards overlay clicks only to expanded controls in the current iframe wi
   await overlay.click();
   expect(await overlay.textContent()).toBe('press click ');
   await expand();
+  await overlay.click();
+  await expect(frame.locator('.hare-speed')).toHaveText('1.20×');
+  expect(await overlay.textContent()).toBe('press click ');
   const replaced = await iframe.evaluate((element: HTMLIFrameElement) => {
     const previous = element.contentWindow;
     element.remove();
