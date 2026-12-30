@@ -80,10 +80,13 @@ export async function startPageSession(ctx: ContentScriptContext): Promise<void>
         running?.registry.actions.announce();
         return { success: running !== null };
       case 'FRAME_MEDIA':
-        running?.registry.actions.updateChild(message.frameId, message.available);
+        running?.registry.actions.updateChild(message.frameId, message.media);
         return { success: running !== null };
-      case 'FRAME_SHORTCUT':
-        return { success: running?.registry.actions.dispatch(message.action, message.value) ?? false };
+      case 'FRAME_SHORTCUT': {
+        const actions = running?.registry.actions;
+        if (actions?.dispatch(message.action, message.value)) return { success: true };
+        return { success: false, media: actions?.frameMedia() ?? 'none' };
+      }
       case 'GET_STATUS': {
         return { speeds: (await findControllers(message.poll)).map(controller => controller.speed) };
       }

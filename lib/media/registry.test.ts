@@ -100,24 +100,34 @@ describe('media lifecycle', () => {
     expect(vi.getTimerCount()).toBe(timers);
   });
 
-  it('reports the first player and withdraws the last one, even with hidden controls', async () => {
+  it('reports available controls and seek readiness until the last player leaves', async () => {
     const send = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
     const frame = { frameId: 4, parentFrameId: 2 };
     const settings = { ...DEFAULT_SETTINGS, startHidden: true };
     document.body.innerHTML = '<video></video><video></video>';
     registry = new MediaRegistry(settings, handler, invalidated, frame);
-    const media = (available: boolean) => ({
+    const report = (media: string) => ({
       type: 'RELAY_FRAME',
       targets: [2],
-      message: { type: 'FRAME_MEDIA', frameId: 4, available },
+      message: { type: 'FRAME_MEDIA', frameId: 4, media },
     });
-    expect(send).toHaveBeenCalledExactlyOnceWith(media(true));
+    expect(send).toHaveBeenCalledExactlyOnceWith(report('controls'));
     document.querySelector('video')!.remove();
     await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
     expect(send).toHaveBeenCalledOnce();
-    document.querySelector('video')!.remove();
+
+    const video = document.querySelector('video')!;
+    const readiness = vi.spyOn(video, 'readyState', 'get');
+    readiness.mockReturnValue(HTMLMediaElement.HAVE_METADATA);
+    video.dispatchEvent(new Event('loadedmetadata'));
+    expect(send).toHaveBeenLastCalledWith(report('seekable'));
+    readiness.mockReturnValue(HTMLMediaElement.HAVE_NOTHING);
+    video.dispatchEvent(new Event('emptied'));
+    expect(send).toHaveBeenLastCalledWith(report('controls'));
+
+    video.remove();
     await vi.advanceTimersByTimeAsync(OBSERVER_FLUSH_MS);
-    expect(send).toHaveBeenLastCalledWith(media(false));
+    expect(send).toHaveBeenLastCalledWith(report('none'));
   });
 
   it('measures the whole batch before any controller changes the layout', async () => {

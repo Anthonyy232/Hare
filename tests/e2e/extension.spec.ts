@@ -161,11 +161,35 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
-function shortcutReachesPage(page: Page) {
-  return page.evaluate(() =>
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true, cancelable: true })),
+function shortcutReachesPage(page: Page, code = 'KeyD') {
+  return page.evaluate(
+    key => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true, cancelable: true })),
+    code,
   );
 }
+
+test('empty players leave seeking to a ready iframe or the page', async ({ extension }) => {
+  await setSettings(extension.worker, {
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame');
+  const video = page.frameLocator('iframe').locator('video');
+  await expect.poll(() => shortcutReachesPage(page, 'KeyX')).toBe(false);
+  await expect(video).toHaveJSProperty('currentTime', 10);
+
+  await page.evaluate(() => document.body.prepend(document.createElement('video')));
+  await expect(page.locator('hare-controller')).toHaveCount(1);
+  await page.keyboard.press('z');
+  await expect(video).toHaveJSProperty('currentTime', 0);
+
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.replaceChildren();
+    element.load();
+  });
+  await expect.poll(() => shortcutReachesPage(page, 'KeyX')).toBe(true);
+  expect(await shortcutReachesPage(page)).toBe(false);
+  await expect(page.locator('video')).toHaveJSProperty('playbackRate', 1.1);
+});
 
 test('an override follows hidden players through nested frames and navigation', async ({ extension }) => {
   await extension.context.addInitScript(() => {

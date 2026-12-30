@@ -6,7 +6,7 @@ const post = (source: unknown, data: unknown) =>
   window.dispatchEvent(new MessageEvent('message', { source: source as Window, data }));
 
 describe('actions from the parent frame', () => {
-  const controller = { id: 'hare-test', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
+  const controller = { id: 'hare-test', canSeek: true, perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
   const parent = { postMessage: vi.fn() } as unknown as Window;
   let stop: () => void;
   beforeEach(() => {
@@ -40,24 +40,41 @@ describe('dispatching a shortcut', () => {
 
   it('relays to frames with media only when no local player can handle the shortcut', () => {
     const send = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
-    const controller = { id: 'local', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
+    const controller = { id: 'local', canSeek: false, perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
     const controllers = [controller];
     const actions = connectFrameActions(() => controllers);
-    actions.updateChild(2, true);
-    actions.updateChild(3, true);
+    actions.updateChild(2, 'controls');
+    actions.updateChild(3, 'seekable');
     expect(actions.dispatch('faster', 0.1)).toBe(true);
     expect(controller.perform).toHaveBeenCalledWith('faster', 0.1);
     expect(send).not.toHaveBeenCalled();
     controllers.pop();
-    actions.updateChild(2, false);
+    actions.updateChild(2, 'none');
     expect(actions.dispatch('faster', 0.1)).toBe(true);
     expect(send).toHaveBeenCalledExactlyOnceWith({
       type: 'RELAY_FRAME',
       targets: [3],
       message: { type: 'FRAME_SHORTCUT', action: 'faster', value: 0.1 },
     });
-    actions.updateChild(3, false);
+    actions.updateChild(3, 'none');
     expect(actions.dispatch('faster', 0.1)).toBe(false);
+    actions.stop();
+  });
+
+  it('routes seeks only to ready children and releases the key when metadata is lost', () => {
+    const send = vi.spyOn(browser.runtime, 'sendMessage').mockResolvedValue(undefined);
+    const actions = connectFrameActions(() => []);
+    actions.updateChild(2, 'controls');
+    actions.updateChild(3, 'seekable');
+    expect(actions.dispatch('advance', 5)).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      type: 'RELAY_FRAME',
+      targets: [3],
+      message: { type: 'FRAME_SHORTCUT', action: 'advance', value: 5 },
+    });
+    actions.updateChild(3, 'controls');
+    expect(actions.dispatch('rewind', 5)).toBe(false);
+    expect(actions.dispatch('faster', 0.1)).toBe(true);
     actions.stop();
   });
 });

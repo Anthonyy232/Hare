@@ -205,8 +205,12 @@ export class VideoController implements PointerTarget {
     }
   }
 
+  get canSeek(): boolean {
+    return !this.destroyed && this.media.readyState >= HTMLMediaElement.HAVE_METADATA;
+  }
+
   private seek(seconds: number): void {
-    if (this.destroyed || this.media.readyState < HTMLMediaElement.HAVE_METADATA) return;
+    if (!this.canSeek) return;
     safeMedia.setCurrentTime(this.media, safeMedia.getCurrentTime(this.media) + seconds);
   }
 

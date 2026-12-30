@@ -104,7 +104,7 @@ export class MediaRegistry {
     }
     if (controllers.length) {
       VideoController.mountAll(controllers);
-      this.actions.refresh(true);
+      this.actions.refresh();
     }
   }
 
@@ -135,6 +135,7 @@ export class MediaRegistry {
       this.sourceChanged,
       this.scheduleHitmapRefresh,
     );
+    media.addEventListener('loadedmetadata', this.actions.refresh);
     this.entries.set(media, controller);
     return controller;
   }
@@ -145,13 +146,14 @@ export class MediaRegistry {
     } else {
       this.remove(media);
       this.register([media]);
-      this.actions.refresh();
     }
+    this.actions.refresh();
   };
 
   private remove(media: HTMLMediaElement): void {
     const entry = this.entries.get(media);
     if (!entry) return;
+    media.removeEventListener('loadedmetadata', this.actions.refresh);
     this.onSourceInvalidated(media);
     if (entry instanceof VideoController) entry.destroy();
     else entry.abort();

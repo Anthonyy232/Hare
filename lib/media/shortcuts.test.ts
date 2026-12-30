@@ -5,7 +5,7 @@ import { connectFrameActions } from './frame-actions';
 import { listenForShortcuts } from './shortcuts';
 
 describe('keyboard ownership', () => {
-  const controller = { id: 'hare-test', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
+  const controller = { id: 'hare-test', canSeek: true, perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
   let controllers: (typeof controller)[];
   let bindings: KeyBinding[];
   let stop: () => void;

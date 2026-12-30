@@ -35,7 +35,8 @@ export default defineBackground(() => {
             const reply = await sendToTab(tabId, command, id).catch(() => null);
             if (reply?.success) return true;
             if (command.type === 'FRAME_SHORTCUT') {
-              await sendToTab(tabId, { type: 'FRAME_MEDIA', frameId: id, available: false }, frameId);
+              const media = reply && 'media' in reply ? reply.media : 'none';
+              await sendToTab(tabId, { type: 'FRAME_MEDIA', frameId: id, media }, frameId);
             }
             return false;
           }),

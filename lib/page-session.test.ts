@@ -110,6 +110,13 @@ describe('boot', () => {
     expect(await status()).toEqual({ speeds: [1, 2] });
   });
 
+  it('keeps speed controls available when a seek arrives after the source is cleared', async () => {
+    await boot('localhost');
+    const seek = { type: 'FRAME_SHORTCUT', action: 'advance', value: 10 };
+    const reply = await new Promise(resolve => void fakeBrowser.runtime.onMessage.trigger(seek, {}, resolve));
+    expect(reply).toEqual({ success: false, media: 'controls' });
+  });
+
   it('sets the speed of players added just before a command and skips empty frames', async () => {
     document.body.replaceChildren();
     await boot('localhost');

@@ -1,6 +1,6 @@
 import { isKeyAction, type KeyAction } from '../keybinds/key-actions';
 import { logger } from '../logger';
-import type { FrameContext, FrameMessage } from '../messages';
+import type { FrameContext, FrameMedia, FrameMessage } from '../messages';
 import { sendToBackground } from '../messaging';
 import type { PointerTarget } from './controller-contracts';
 
@@ -25,42 +25,56 @@ function relay(targets: number[], message: FrameMessage): void {
 }
 
 export function connectFrameActions(getControllers: () => PointerTarget[], frame?: FrameContext) {
-  const children = new Set<number>();
-  let advertised = false;
+  const children = new Map<number, FrameMedia>();
+  let advertised: FrameMedia = 'none';
   let queried = false;
 
-  function report(available: boolean): void {
+  function report(media: FrameMedia): void {
     if (!frame) return;
-    advertised = available;
-    relay([frame.parentFrameId], { type: 'FRAME_MEDIA', frameId: frame.frameId, available });
+    advertised = media;
+    relay([frame.parentFrameId], { type: 'FRAME_MEDIA', frameId: frame.frameId, media });
   }
 
-  function refresh(added = false): void {
-    if (!frame) return;
-    const available = !document.hidden && (added || children.size > 0 || getControllers().length > 0);
-    if (available !== advertised) report(available);
+  function frameMedia(): FrameMedia {
+    if (document.hidden) return 'none';
+    const controllers = getControllers();
+    if (controllers.some(controller => controller.canSeek) || [...children.values()].includes('seekable')) {
+      return 'seekable';
+    }
+    return controllers.length || children.size ? 'controls' : 'none';
   }
 
-  const onVisibilityChange = () => refresh();
+  function refresh(): void {
+    if (!frame) return;
+    const media = frameMedia();
+    if (media !== advertised) report(media);
+  }
 
   function announce(): void {
-    if (advertised) report(true);
+    if (advertised !== 'none') report(advertised);
   }
 
-  function updateChild(id: number, available: boolean): void {
-    if (available) children.add(id);
-    else children.delete(id);
+  function updateChild(id: number, media: FrameMedia): void {
+    if (media === 'none') children.delete(id);
+    else children.set(id, media);
     refresh();
   }
 
   function dispatch(action: KeyAction, value: number): boolean {
-    const controllers = getControllers();
-    if (controllers.length > 0) {
-      for (const controller of controllers) controller.perform(action, value);
-      return true;
+    const seeking = action === 'advance' || action === 'rewind';
+    let handled = false;
+    for (const controller of getControllers()) {
+      if (seeking && !controller.canSeek) continue;
+      controller.perform(action, value);
+      handled = true;
     }
-    if (!children.size) return false;
-    relay([...children], { type: 'FRAME_SHORTCUT', action, value });
+    if (handled) return true;
+    const targets = [];
+    for (const [id, media] of children) {
+      if (!seeking || media === 'seekable') targets.push(id);
+    }
+    if (!targets.length) return false;
+    relay(targets, { type: 'FRAME_SHORTCUT', action, value });
     return true;
   }
 
@@ -82,13 +96,13 @@ export function connectFrameActions(getControllers: () => PointerTarget[], frame
   }
 
   if (window.parent !== window) window.addEventListener('message', handleMessage);
-  if (frame) document.addEventListener('visibilitychange', onVisibilityChange);
+  if (frame) document.addEventListener('visibilitychange', refresh);
 
   function stop(): void {
     window.removeEventListener('message', handleMessage);
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    if (advertised) report(false);
+    document.removeEventListener('visibilitychange', refresh);
+    if (advertised !== 'none') report('none');
   }
 
-  return { dispatch, refresh, queryChildren, announce, updateChild, stop };
+  return { dispatch, frameMedia, refresh, queryChildren, announce, updateChild, stop };
 }

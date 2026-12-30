@@ -10,9 +10,10 @@ import type {
 } from './sync/types';
 
 export type FrameContext = { frameId: number; parentFrameId: number };
+export type FrameMedia = 'none' | 'controls' | 'seekable';
 
 export type FrameMessage =
-  | { type: 'FRAME_MEDIA'; frameId: number; available: boolean }
+  | { type: 'FRAME_MEDIA'; frameId: number; media: FrameMedia }
   | { type: 'FRAME_SHORTCUT'; action: KeyAction; value: number };
 
 export type HareMessage =
@@ -50,7 +51,7 @@ export interface Replies {
   QUERY_CHILD_MEDIA: Ack;
   RELAY_FRAME: Ack;
   FRAME_MEDIA: Ack;
-  FRAME_SHORTCUT: Ack;
+  FRAME_SHORTCUT: Done | { success: false; media: FrameMedia };
   GET_STATUS: { speeds: number[] };
   SET_SPEED: Ack | null;
   FIND_MANIFEST: { url: string | null };

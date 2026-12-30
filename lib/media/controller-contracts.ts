@@ -11,6 +11,7 @@ export interface HitmapButton {
 
 export interface PointerTarget {
   readonly id: string;
+  readonly canSeek: boolean;
   perform(action: KeyAction, value: number): void;
   press(action: KeyAction): void;
   getButtonHitmap(): HitmapButton[];
