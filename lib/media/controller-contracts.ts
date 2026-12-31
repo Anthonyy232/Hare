@@ -1,9 +1,5 @@
 import type { KeyAction } from '../keybinds/key-actions';
 
-export interface ActionTarget {
-  perform(action: KeyAction, value: number): void;
-}
-
 export interface HitmapButton {
   controllerId: string;
   action: KeyAction;
@@ -13,8 +9,10 @@ export interface HitmapButton {
   h: number;
 }
 
-export interface PointerTarget extends ActionTarget {
+export interface PointerTarget {
   readonly id: string;
+  readonly canSeek: boolean;
+  perform(action: KeyAction, value: number): void;
   press(action: KeyAction): void;
   getButtonHitmap(): HitmapButton[];
 }

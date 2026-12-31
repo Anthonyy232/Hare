@@ -1,10 +1,10 @@
 import { onMount } from 'svelte';
 
-export function pollStatus(refresh: () => Promise<void>, paused: () => boolean) {
+export function pollStatus(refresh: (poll: boolean) => Promise<void>, paused: () => boolean) {
   let pending: Promise<void> | null = null;
 
-  function load(): Promise<void> {
-    pending ??= refresh().finally(() => {
+  function load(poll = false): Promise<void> {
+    pending ??= refresh(poll).finally(() => {
       pending = null;
     });
     return pending;
@@ -12,7 +12,7 @@ export function pollStatus(refresh: () => Promise<void>, paused: () => boolean) 
 
   onMount(() => {
     const timer = setInterval(() => {
-      if (!paused()) void load();
+      if (!paused()) void load(true);
     }, 1500);
     return () => clearInterval(timer);
   });

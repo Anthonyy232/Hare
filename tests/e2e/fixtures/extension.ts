@@ -6,19 +6,15 @@ export { expect };
 export const fixture = 'http://127.0.0.1:41739/video.html';
 const extensionPath = path.resolve('.output/chrome-mv3');
 
-async function launchExtension(profile: string) {
-  return chromium.launchPersistentContext(profile, {
-    channel: 'chromium',
-    headless: process.env.HARE_HEADED !== '1',
-    ignoreDefaultArgs: ['--disable-back-forward-cache'],
-    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
-  });
-}
-
 export const test = base.extend<{ extension: { context: BrowserContext; worker: Worker; id: string } }>({
   // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
-  extension: async ({}, use, testInfo) => {
-    const context = await launchExtension(testInfo.outputPath('profile'));
+  extension: async ({}, use) => {
+    const context = await chromium.launchPersistentContext('', {
+      channel: 'chromium',
+      headless: process.env.HARE_HEADED !== '1',
+      ignoreDefaultArgs: ['--disable-back-forward-cache'],
+      args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
+    });
     try {
       const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
       const id = new URL(worker.url()).hostname;
@@ -47,6 +43,25 @@ export async function openUI(extension: { context: BrowserContext; id: string },
   if (active) await active.bringToFront();
   await page.goto(`chrome-extension://${extension.id}/${filename}.html`);
   return page;
+}
+export async function stopExtensionWorker(page: Page, worker: Worker) {
+  const cdp = await page.context().newCDPSession(page);
+  let versionId = '';
+  let stopped = false;
+  cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+    for (const version of versions) {
+      if (version.scriptURL !== worker.url()) continue;
+      if (version.runningStatus === 'running') versionId = version.versionId;
+      if (version.runningStatus === 'stopped' && version.versionId === versionId) stopped = true;
+    }
+  });
+  await cdp.send('ServiceWorker.enable');
+  await expect.poll(() => versionId).toBeTruthy();
+  stopped = false;
+  await cdp.send('ServiceWorker.stopWorker', { versionId });
+  // Chromium can retain the DevTools target while replacing its worker execution context.
+  await expect.poll(() => stopped).toBe(true);
+  await cdp.detach();
 }
 export async function rate(page: Page) {
   return page

@@ -1,11 +1,11 @@
 import { type Browser, browser } from 'wxt/browser';
 import { isHarePage } from '../hostname';
 import type { HareMessage, Replies } from '../messages';
-import { getTabMedia, mediaSummary } from '../tab-media';
+import { getTabMedia } from '../tab-media';
 import { SyncCoordinator } from './coordinator';
 import { MpvClient } from './mpv';
 import { createTransport, tabTitle } from './transport';
-import { KEEPALIVE_PORT, MPV_TAB_ID, type SyncCandidate } from './types';
+import { MPV_TAB_ID, type SyncCandidate } from './types';
 
 export function registerSyncListeners() {
   const mpv = new MpvClient({
@@ -17,15 +17,6 @@ export function registerSyncListeners() {
     },
   });
   const coordinator = new SyncCoordinator(createTransport(mpv));
-
-  browser.runtime.onConnect.addListener(port => {
-    if (port.name !== KEEPALIVE_PORT) return;
-    port.onMessage.addListener(() => {});
-    port.onDisconnect.addListener(() => {
-      // Reading lastError marks a disconnect as handled so Chrome doesn't log it.
-      void browser.runtime.lastError;
-    });
-  });
 
   browser.tabs.onRemoved.addListener(tabId => {
     void coordinator.ready.then(() => coordinator.handleTabRemoved(tabId));
@@ -73,14 +64,14 @@ export function registerSyncListeners() {
 async function syncCandidates(mpv: MpvClient): Promise<SyncCandidate[]> {
   const tabs = (await browser.tabs.query({})).map(async (tab): Promise<SyncCandidate | null> => {
     if (tab.id == null || !tab.url || !isHarePage(tab.url)) return null;
-    const { videoCount } = mediaSummary(await getTabMedia(tab.id));
-    return videoCount
+    const media = await getTabMedia(tab.id);
+    return media?.videoCount
       ? {
           tabId: tab.id,
           title: tabTitle(tab),
           domain: new URL(tab.url).hostname,
           favIconUrl: tab.favIconUrl,
-          videoCount,
+          videoCount: media.videoCount,
         }
       : null;
   });

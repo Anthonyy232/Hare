@@ -1,11 +1,8 @@
-"""Native Firefox extension regressions. See tests/native/README.md."""
 import json
 import os
-from pathlib import Path
 import subprocess
-import tempfile
 import unittest
-import zipfile
+from pathlib import Path
 
 from selenium import webdriver
 from selenium.webdriver.common.action_chains import ActionChains
@@ -18,6 +15,7 @@ from selenium.webdriver.support.ui import Select, WebDriverWait
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = "http://127.0.0.1:41739/video.html"
+MPV_PORT = "42730"
 ADDON = "hare@anthonyy232.github.io"
 UUID = "38dbb782-5110-4b7c-aa92-632754cf63cf"
 BASE = f"moz-extension://{UUID}/"
@@ -28,31 +26,28 @@ class FirefoxFlows(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         OUTPUT.mkdir(parents=True, exist_ok=True)
-        cls.server = subprocess.Popen(["node", "tests/e2e/server.mjs"], cwd=ROOT,
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.server = subprocess.Popen(
+            ["node", "tests/e2e/server.mjs"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
         cls.addClassCleanup(cls.server.wait, timeout=10)
         cls.addClassCleanup(cls.server.terminate)
-        cls.temp = tempfile.TemporaryDirectory(prefix="hare-firefox-")
-        cls.addClassCleanup(cls.temp.cleanup)
-        xpi = Path(cls.temp.name) / "hare.xpi"
-        build = ROOT / ".output/firefox-mv3"
-        with zipfile.ZipFile(xpi, "w", zipfile.ZIP_DEFLATED) as archive:
-            for path in build.rglob("*"):
-                if path.is_file():
-                    archive.write(path, path.relative_to(build))
         options = Options()
         if os.environ.get("FIREFOX_BINARY"):
             options.binary_location = os.environ["FIREFOX_BINARY"]
         options.set_preference("extensions.webextensions.uuids", json.dumps({ADDON: UUID}))
+        options.set_preference("network.security.ports.banned", MPV_PORT)
         # Firefox requires system access to navigate to extension pages.
         cls.driver = webdriver.Firefox(options=options, service=Service(service_args=["--allow-system-access"]))
         cls.addClassCleanup(cls.driver.quit)
         cls.driver.set_window_size(1100, 900)
         cls.driver.set_script_timeout(15)
-        cls.driver.install_addon(str(xpi), temporary=True)
+        cls.driver.install_web_extension(str(ROOT / ".output/firefox-mv3"), permanent=False)
         cls.driver.set_context("chrome")
-        cls.driver.execute_script("gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), "
-                                  "{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()})", BASE + "options.html")
+        cls.driver.execute_script(
+            "gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), "
+            "{triggeringPrincipal:Services.scriptSecurityManager.getSystemPrincipal()})",
+            BASE + "options.html",
+        )
         cls.driver.set_context("content")
         WebDriverWait(cls.driver, 15).until(EC.text_to_be_present_in_element((By.TAG_NAME, "body"), "Core settings"))
         cls.options_handle = cls.driver.current_window_handle
@@ -81,7 +76,12 @@ class FirefoxFlows(unittest.TestCase):
         return self.d.find_element(By.TAG_NAME, "body").text
 
     def promise(self, expression, *args):
-        result = self.d.execute_async_script("const done=arguments[arguments.length-1]; Promise.resolve(" + expression + ").then(value=>done({value}),error=>done({error:String(error)}))", *args)
+        result = self.d.execute_async_script(
+            "const done=arguments[arguments.length-1]; Promise.resolve("
+            + expression
+            + ").then(value=>done({value}),error=>done({error:String(error)}))",
+            *args,
+        )
         if "error" in result:
             raise AssertionError(result["error"])
         return result.get("value")
@@ -124,7 +124,11 @@ class FirefoxFlows(unittest.TestCase):
         url = self.d.current_url
         self.d.switch_to.window(self.options_handle)
         previous = set(self.d.window_handles)
-        popup = self.promise("(async()=>{const tabs=await browser.tabs.query({}); const media=tabs.find(t=>t.url===arguments[0]); await browser.tabs.update(media.id,{active:true}); return browser.tabs.create({url:arguments[1],active:false})})()", url, BASE + "popup.html")
+        popup = self.promise(
+            "(async()=>{const tabs=await browser.tabs.query({}); const media=tabs.find(t=>t.url===arguments[0]); await browser.tabs.update(media.id,{active:true}); return browser.tabs.create({url:arguments[1],active:false})})()",
+            url,
+            BASE + "popup.html",
+        )
         self.until(lambda: self.promise("browser.tabs.get(arguments[0])", popup["id"])["status"] == "complete")
         handle = self.until(lambda: next(iter(set(self.d.window_handles) - previous), None))
         self.d.switch_to.window(handle)
@@ -134,14 +138,17 @@ class FirefoxFlows(unittest.TestCase):
     def patch(self, **patch):
         current = self.d.current_window_handle
         self.d.switch_to.window(self.options_handle)
-        self.promise("(async()=>{const x=await browser.storage.sync.get('hare-settings');await browser.storage.sync.set({'hare-settings':{...x['hare-settings'],...arguments[0]}})})()", patch)
+        self.promise(
+            "(async()=>{const x=await browser.storage.sync.get('hare-settings');await browser.storage.sync.set({'hare-settings':{...x['hare-settings'],...arguments[0]}})})()",
+            patch,
+        )
         self.d.switch_to.window(current)
 
     def test_keyboard_and_editors(self):
         self.video()
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("d")
-        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < .001)
+        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < 0.001)
         self.d.switch_to.active_element.send_keys("s")
         self.until(lambda: self.media("v.playbackRate") == 1)
         self.media("v.currentTime=5")
@@ -190,7 +197,9 @@ class FirefoxFlows(unittest.TestCase):
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("r")
         self.until(lambda: self.media("v.playbackRate") == 1.75)
-        self.d.execute_script("const a=document.createElement('audio');a.src='/media.wav';a.controls=true;document.body.append(a)")
+        self.d.execute_script(
+            "const a=document.createElement('audio');a.src='/media.wav';a.controls=true;document.body.append(a)"
+        )
         self.patch(enableAudio=True)
         self.until(lambda: self.count() == 2)
         self.patch(enabled=False)
@@ -199,25 +208,32 @@ class FirefoxFlows(unittest.TestCase):
         self.until(lambda: self.count() == 1)
         self.d.switch_to.window(self.options_handle)
         self.button("Reset to defaults").click()
-        self.d.switch_to.alert.accept()
+        WebDriverWait(self.d, 12).until(EC.alert_is_present()).accept()
         self.until(lambda: self.field("Target speed for Reset speed").get_attribute("value") == "1")
         self.d.switch_to.window(video)
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("r")
         self.until(lambda: self.media("v.playbackRate") == 1)
 
-    def test_closed_shadow_media(self):
+    def test_closed_shadow_media_after_a_large_subtree(self):
         self.video("?empty")
         self.d.execute_script("""
-            const host = document.createElement('div');
+            const section = document.createElement('section');
+            section.innerHTML = '<div></div>'.repeat(35000);
+            const host = section.appendChild(document.createElement('div'));
             window.closedPlayer = host.attachShadow({mode: 'closed'});
             window.closedPlayer.innerHTML = '<div><video controls src="/media.wav"></video></div>';
-            document.body.append(host);
+            document.body.append(section);
         """)
         self.until(lambda: self.d.execute_script("return !!window.closedPlayer.querySelector('hare-controller')"))
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("d")
-        self.until(lambda: abs(self.d.execute_script("return window.closedPlayer.querySelector('video').playbackRate") - 1.1) < .001)
+        self.until(
+            lambda: (
+                abs(self.d.execute_script("return window.closedPlayer.querySelector('video').playbackRate") - 1.1)
+                < 0.001
+            )
+        )
 
     def test_iframe_and_parent_exclusion(self):
         self.video("?frame")
@@ -227,7 +243,7 @@ class FirefoxFlows(unittest.TestCase):
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("d")
         self.d.switch_to.frame(self.css("iframe"))
-        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < .001)
+        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < 0.001)
         self.d.switch_to.default_content()
         self.patch(blacklist="127.0.0.1")
         self.d.switch_to.frame(self.css("iframe"))
@@ -251,21 +267,23 @@ class FirefoxFlows(unittest.TestCase):
         self.button("Start sync").click()
         self.until(lambda: self.rpc("GET_SYNC_STATUS")["active"])
         Select(self.css("select[aria-label='Nudge step']")).select_by_value("0.5")
-        self.until(lambda: self.rpc("GET_SYNC_STATUS")["nudgeStep"] == .5)
+        self.until(lambda: self.rpc("GET_SYNC_STATUS")["nudgeStep"] == 0.5)
         self.button("Shift B later").click()
         self.until(lambda: self.rpc("GET_SYNC_STATUS")["bAheadOfASeconds"] in (4.5, 5.5, -4.5, -5.5))
         status = self.rpc("GET_SYNC_STATUS")
-        url_a = self.promise("browser.storage.session.get('syncSession').then(s=>browser.tabs.get(s.syncSession.videoA.tabId)).then(t=>t.url)")
+        url_a = self.promise(
+            "browser.storage.session.get('syncSession').then(s=>browser.tabs.get(s.syncSession.videoA.tabId)).then(t=>t.url)"
+        )
         primary, follower = (a, b) if url_a.endswith("sync-a") else (b, a)
         self.d.switch_to.window(primary)
         self.css("h1").click()
         self.d.switch_to.active_element.send_keys("d")
         self.d.switch_to.window(follower)
-        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < .001)
+        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < 0.001)
         self.d.switch_to.window(primary)
         self.media("v.currentTime=25")
         self.d.switch_to.window(follower)
-        self.until(lambda: abs(self.media("v.currentTime") - (25 + status["bAheadOfASeconds"])) < .1)
+        self.until(lambda: abs(self.media("v.currentTime") - (25 + status["bAheadOfASeconds"])) < 0.1)
         self.d.switch_to.window(primary)
         self.promise("document.querySelector('video').play()")
         self.d.switch_to.window(follower)
@@ -287,14 +305,16 @@ class FirefoxFlows(unittest.TestCase):
         self.patch(controllerButtonSize=24)
         self.video("?visual")
         self.assertEqual(self.media("v.videoWidth"), 160)
-        self.d.execute_script("document.querySelector('#player').style.width='320px';document.querySelector('video').width=320")
+        self.d.execute_script(
+            "document.querySelector('#player').style.width='320px';document.querySelector('video').width=320"
+        )
         speed = self.controller(".hare-speed")
         self.d.execute_script("arguments[0].focus()", speed)
         rect = self.css("video").rect
         for button in self.css("hare-controller").shadow_root.find_elements(By.CSS_SELECTOR, ".hare-btn"):
             self.assertLessEqual(button.rect["x"] + button.rect["width"], rect["x"] + rect["width"] + 1)
         self.controller("[aria-label='Increase speed']").click()
-        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < .001)
+        self.until(lambda: abs(self.media("v.playbackRate") - 1.1) < 0.001)
         start = speed.rect
         ActionChains(self.d).click_and_hold(speed).move_by_offset(0, 60).perform()
         self.assertAlmostEqual(speed.rect["y"] - start["y"], 60, delta=1)

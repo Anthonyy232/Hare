@@ -8,4 +8,4 @@ runs:
         node-version: 24
         cache: npm
     - shell: bash
-      run: npm ci
+      run: npm ci --no-audit --no-fund

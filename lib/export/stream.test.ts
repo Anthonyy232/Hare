@@ -34,10 +34,18 @@ describe('describeStream', () => {
     expect(describeStream(media({ currentSrc: 'file:///v.mp4' })).src).toBe('file:///v.mp4');
   });
 
-  it('lists only requests that name a manifest', () => {
+  it('skips resource history for direct and encrypted streams', () => {
+    const history = vi.spyOn(performance, 'getEntriesByType');
+    describeStream(media({ currentSrc: 'https://media.test/video.mp4' }));
+    describeStream(media({ mediaKeys: {} }));
+    expect(history).not.toHaveBeenCalled();
+  });
+
+  it('lists only manifests and collapses low-latency reloads before export', () => {
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue(
       [
-        'https://media.test/a.m3u8?token=1',
+        'https://media.test/master.m3u8',
+        ...Array.from({ length: 25 }, (_, i) => `https://media.test/a.m3u8?token=1&_HLS_msn=${i}&_HLS_part=5`),
         'https://media.test/b.mpd#t=5',
         'https://media.test/proxy?url=e.m3u8',
         'https://media.test/c.m3u8/seg.ts',
@@ -46,6 +54,7 @@ describe('describeStream', () => {
       ].map(name => ({ name })) as never,
     );
     expect(describeStream(media()).manifests).toEqual([
+      'https://media.test/master.m3u8',
       'https://media.test/a.m3u8?token=1',
       'https://media.test/b.mpd#t=5',
       'https://media.test/proxy?url=e.m3u8',

@@ -6,6 +6,7 @@ const media = {
   src: 'https://media.test/video.mp4',
   page: 'https://site.test/watch',
   encrypted: false,
+  paused: true,
   time: 12,
   manifests: [],
 };
@@ -36,6 +37,22 @@ describe('export to desktop player', () => {
     );
     expect(browser.downloads.open).toHaveBeenCalledWith(7);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:playlist');
+  });
+
+  it('prefers a playing frame over a paused preview and keeps frame order when both are paused', async () => {
+    vi.mocked(browser.webNavigation.getAllFrames).mockResolvedValue([{ frameId: 0 }, { frameId: 3 }] as never);
+    const child = { ...media, src: 'https://cdn.test/movie.mp4', page: 'https://child.test/embed', time: 42 };
+    const send = vi.mocked(browser.tabs.sendMessage);
+    send.mockResolvedValueOnce(media as never).mockResolvedValueOnce({ ...child, paused: false } as never);
+    await exportToPlayer(1);
+    const playing = vi.mocked(URL.createObjectURL).mock.calls[0][0] as Blob;
+    expect(await playing.text()).toContain(
+      '#EXTVLCOPT:http-referrer=https://child.test/\n#EXTVLCOPT:start-time=42\nhttps://cdn.test/movie.mp4\n',
+    );
+    send.mockResolvedValueOnce(media as never).mockResolvedValueOnce(child as never);
+    await exportToPlayer(1);
+    const paused = vi.mocked(URL.createObjectURL).mock.calls[1][0] as Blob;
+    expect((await paused.text()).trimEnd().split('\n').at(-1)).toBe(media.src);
   });
 
   it('leaves out the referrer for pages without an origin', async () => {

@@ -30,3 +30,5 @@ test-results/
 CLAUDE*.md
 .AGENT.md
 local/
+/site/logo.svg
+/site/logo-small.svg

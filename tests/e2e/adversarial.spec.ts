@@ -13,6 +13,7 @@ import {
   sendToTab,
   setSettings,
   startSync,
+  stopExtensionWorker,
   storedSettings,
   test,
   time,
@@ -112,26 +113,7 @@ test('sync recovers buffering after the real extension service worker is termina
       }),
     )
     .toBe('A');
-  const cdp = await extension.context.newCDPSession(a);
-  const versions = new Map<string, { versionId: string; scriptURL: string; runningStatus: string }>();
-  const stoppedVersions = new Set<string>();
-  cdp.on('ServiceWorker.workerVersionUpdated', event => {
-    for (const version of event.versions) {
-      versions.set(version.versionId, version);
-      if (version.runningStatus === 'stopped') stoppedVersions.add(version.versionId);
-    }
-  });
-  await cdp.send('ServiceWorker.enable');
-  await expect
-    .poll(() => [...versions.values()].some(v => v.scriptURL.includes(extension.id) && v.runningStatus === 'running'))
-    .toBe(true);
-  const version = [...versions.values()].find(
-    v => v.scriptURL.includes(extension.id) && v.runningStatus === 'running',
-  )!;
-  stoppedVersions.clear();
-  await cdp.send('ServiceWorker.stopWorker', { versionId: version.versionId });
-  // Chromium can retain the DevTools target while replacing its worker execution context.
-  await expect.poll(() => stoppedVersions.has(version.versionId)).toBe(true);
+  await stopExtensionWorker(a, extension.worker);
   await a.locator('video').evaluate(v => v.dispatchEvent(new Event('canplay')));
   await expect.poll(() => paused(b)).toBe(false);
   await pause(a);
@@ -142,7 +124,6 @@ test('sync recovers buffering after the real extension service worker is termina
   await seek(a, 20);
   await expect.poll(() => time(b)).toBeCloseTo(20, 1);
   expect((await rpc(popup, 'GET_SYNC_STATUS')).active).toBe(true);
-  await cdp.detach();
 });
 
 test('settings conflicts preserve numeric drafts and discard reloads the saved values', async ({ extension }) => {
@@ -324,6 +305,10 @@ test('forced shortcuts override page listeners but never intercept typing', asyn
   const seen = await siteKeys();
   await page.keyboard.press('d');
   await expect.poll(() => rate(page)).toBeCloseTo(1.1);
+  await page.keyboard.down('v');
+  await page.keyboard.down('v');
+  await page.keyboard.up('v');
+  await expect(page.locator('.hare-speed')).toBeHidden();
   expect(await siteKeys()).toBe(seen);
   await page.getByRole('textbox', { name: 'Comment' }).fill('d');
   await page.getByRole('textbox', { name: 'Comment' }).press('d');
@@ -467,7 +452,7 @@ test('native buffer starvation recovers while paused and fatal media errors end 
   await play(a);
   await expect.poll(() => a.locator('video').evaluate((v: HTMLVideoElement) => v.readyState)).toBeLessThan(3);
   await expect.poll(() => paused(b)).toBe(true);
-  // A second stall pauses the first source too; paused media recovers with canplay, not playing.
+  // After a second stall, the paused source signals recovery with canplay.
   await sendToTab(popup, a, { type: 'SYNC_PAUSE', payload: { buffering: true } });
   await expect.poll(() => paused(a)).toBe(true);
   await a.evaluate(() => (window as any).refill());

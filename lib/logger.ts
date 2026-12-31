@@ -1,9 +1,8 @@
-const DEBUG = import.meta.env.DEV;
 const PREFIX = '[Hare]';
 
 export const logger = {
   debug(...args: unknown[]): void {
-    if (DEBUG) {
+    if (import.meta.env.DEV) {
       console.log(PREFIX, ...args);
     }
   },

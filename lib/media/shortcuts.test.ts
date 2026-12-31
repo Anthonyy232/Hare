@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeyBinding } from '../keybinds/key-actions';
 import { DEFAULT_SETTINGS } from '../settings/schema';
+import { connectFrameActions } from './frame-actions';
 import { listenForShortcuts } from './shortcuts';
 
 describe('keyboard ownership', () => {
-  const controller = { id: 'hare-test', perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
+  const controller = { id: 'hare-test', canSeek: true, perform: vi.fn(), press: vi.fn(), getButtonHitmap: () => [] };
   let controllers: (typeof controller)[];
   let bindings: KeyBinding[];
   let stop: () => void;
@@ -14,10 +15,12 @@ describe('keyboard ownership', () => {
     document.designMode = 'off';
     controllers = [controller];
     bindings = DEFAULT_SETTINGS.keyBindings;
-    stop = listenForShortcuts(
-      () => controllers,
-      () => bindings,
-    );
+    const actions = connectFrameActions(() => controllers);
+    const stopKeys = listenForShortcuts(actions.dispatch, () => bindings);
+    stop = () => {
+      stopKeys();
+      actions.stop();
+    };
   });
   afterEach(() => {
     stop();
@@ -69,6 +72,37 @@ describe('keyboard ownership', () => {
     press(document.body, { code: 'KeyV', repeat: true });
     expect(controller.perform).not.toHaveBeenCalled();
   });
+  it('keeps a held override from the site without repeating a toggle', () => {
+    bindings = [{ action: 'display', key: 'ArrowRight', value: 0, force: true }];
+    const pageHandler = vi.fn();
+    document.addEventListener('keydown', pageHandler);
+    const key = { code: 'ArrowRight' };
+    const initial = press(document.body, key);
+    const held = press(document.body, { ...key, repeat: true });
+    document.removeEventListener('keydown', pageHandler);
+    expect(initial.defaultPrevented).toBe(true);
+    expect(held.defaultPrevented).toBe(true);
+    expect(pageHandler).not.toHaveBeenCalled();
+    expect(controller.perform).toHaveBeenCalledExactlyOnceWith('display', 0);
+  });
+  it.each(['keyup', 'blur'])('releases a held override on %s', event => {
+    bindings = [{ action: 'reset', key: 'KeyR', value: 1, force: true }];
+    const key = { code: 'KeyR', repeat: true };
+    expect(press(document.body, key).defaultPrevented).toBe(false);
+    press(document.body, { code: 'KeyR' });
+    expect(press(document.body, key).defaultPrevented).toBe(true);
+    window.dispatchEvent(event === 'blur' ? new Event('blur') : new KeyboardEvent('keyup', key));
+    expect(press(document.body, key).defaultPrevented).toBe(false);
+  });
+  it('leaves typing and modified repeats alone even while an override is held', () => {
+    bindings = [{ action: 'display', key: 'KeyV', value: 0, force: true }];
+    const key = { code: 'KeyV', repeat: true };
+    press(document.body, { code: 'KeyV' });
+    const input = document.body.appendChild(document.createElement('input'));
+    expect(press(input, key).defaultPrevented).toBe(false);
+    expect(press(document.body, { ...key, ctrlKey: true }).defaultPrevented).toBe(false);
+    expect(controller.perform).toHaveBeenCalledTimes(1);
+  });
   it.each([
     [false, false],
     [true, true],
@@ -84,7 +118,6 @@ describe('keyboard ownership', () => {
   });
   it('leaves forced keys to the page when nothing handles them', () => {
     controllers = [];
-    vi.spyOn(window, 'frames', 'get').mockReturnValue({ length: 0 } as unknown as Window);
     bindings = [{ action: 'faster', key: 'KeyD', value: 0.1, force: true }];
     expect(press(document.body).defaultPrevented).toBe(false);
   });

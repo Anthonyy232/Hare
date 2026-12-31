@@ -19,6 +19,6 @@ body:
     id: version
     attributes:
       label: Hare version and browser
-      placeholder: Hare 1.10.0, Firefox 145
+      placeholder: Hare x.y.z, Firefox 153
     validations:
       required: true

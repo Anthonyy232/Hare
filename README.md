@@ -72,9 +72,9 @@ Video calls and screen shares can't be opened. The first use asks for permission
 
 **Chrome and Edge:** install from the [Chrome Web Store](https://chromewebstore.google.com/detail/hare/ammjljaajbbpfeiiecicidpjnlagamkn). Edge asks you to allow extensions from other stores first.
 
-Reload pages that were already open. Browser settings pages and some protected pages can't run extensions. For local files, allow file access in the extension's details.
+Reload pages that were already open when you installed or updated Hare. Browser settings pages and some protected pages can't run extensions. For local files, allow file access in the extension's details.
 
-Hare supports Firefox, Chrome and other Chromium browsers such as Edge. Safari isn't supported.
+Hare 2 runs on Firefox 153+ and Chromium 130+ (including Chrome and Edge). Safari isn't supported.
 
 ## Feedback
 

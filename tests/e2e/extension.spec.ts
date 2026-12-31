@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { defaultKeyBindings } from '../../lib/keybinds/key-actions';
 import {
   expect,
   failNextStorageSet,
@@ -15,6 +16,7 @@ import {
   sendToTab,
   setSettings,
   startSync,
+  stopExtensionWorker,
   storedSettings,
   tabId,
   test,
@@ -54,6 +56,32 @@ test('shortcuts leave inputs, rich text, shadow inputs, and modified keys alone'
   expect(await rate(page)).toBe(1);
   await expect(page.locator('.hare-speed')).toBeVisible();
 });
+
+for (const force of [false, true]) {
+  test(`typing in a closed shadow input leaves speed alone with override ${force}`, async ({ extension }) => {
+    await setSettings(extension.worker, {
+      keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force })),
+    });
+    const page = await openVideo(extension.context);
+    const input = await page.evaluateHandle(() => {
+      const host = document.body.appendChild(document.createElement('comment-editor'));
+      const root = host.attachShadow({ mode: 'closed' });
+      const input = root.appendChild(document.createElement('input'));
+      input.focus();
+      return input;
+    });
+    await page.keyboard.type('d');
+    expect(await input.evaluate(field => field.value)).toBe('d');
+    expect(await rate(page)).toBe(1);
+    await input.evaluate(field => {
+      const button = document.createElement('button');
+      field.after(button);
+      button.focus();
+    });
+    await page.keyboard.press('d');
+    await expect.poll(() => rate(page)).toBeCloseTo(1.1);
+  });
+}
 
 test('a player loses its controller while it plays a MediaStream', async ({ extension }) => {
   const page = await openVideo(extension.context);
@@ -133,6 +161,196 @@ test('iframe media is controllable from the parent page and the popup', async ({
   await expect(popup.locator('.speed-display')).toContainText('1.10');
 });
 
+function shortcutReachesPage(page: Page, code = 'KeyD') {
+  return page.evaluate(
+    key => document.body.dispatchEvent(new KeyboardEvent('keydown', { code: key, bubbles: true, cancelable: true })),
+    code,
+  );
+}
+
+test('empty players leave seeking to a ready iframe or the page', async ({ extension }) => {
+  await setSettings(extension.worker, {
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame');
+  const video = page.frameLocator('iframe').locator('video');
+  await expect.poll(() => shortcutReachesPage(page, 'KeyX')).toBe(false);
+  await expect(video).toHaveJSProperty('currentTime', 10);
+
+  await page.evaluate(() => document.body.prepend(document.createElement('video')));
+  await expect(page.locator('hare-controller')).toHaveCount(1);
+  await page.keyboard.press('z');
+  await expect(video).toHaveJSProperty('currentTime', 0);
+
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.replaceChildren();
+    element.load();
+  });
+  await expect.poll(() => shortcutReachesPage(page, 'KeyX')).toBe(true);
+  expect(await shortcutReachesPage(page)).toBe(false);
+  await expect(page.locator('video')).toHaveJSProperty('playbackRate', 1.1);
+});
+
+test('an override follows hidden players through nested frames and navigation', async ({ extension }) => {
+  await extension.context.addInitScript(() => {
+    window.addEventListener('pagehide', event => event.stopImmediatePropagation(), true);
+    window.addEventListener('message', event => event.stopImmediatePropagation(), true);
+  });
+  await setSettings(extension.worker, {
+    startHidden: true,
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame');
+  const frame = page.frameLocator('iframe');
+  const changeFrame = (query: string) =>
+    page.locator('iframe').evaluate((element: HTMLIFrameElement, search) => {
+      const url = new URL(element.src);
+      url.search = search;
+      element.src = url.href;
+    }, query);
+
+  await expect(frame.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  await changeFrame('?empty');
+  await expect(frame.locator('video')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+
+  await changeFrame('?frame');
+  const nested = frame.frameLocator('iframe');
+  await expect(nested.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await expect(nested.locator('.hare-speed')).toHaveText('1.10×');
+  await frame.locator('iframe').evaluate(element => element.remove());
+  await expect(frame.locator('iframe')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+});
+
+test('an embedded player in a shadow root releases its override on navigation', async ({ extension }) => {
+  await setSettings(extension.worker, {
+    keyBindings: defaultKeyBindings().map(binding => ({ ...binding, force: true })),
+  });
+  const page = await openVideo(extension.context, '?frame&shadow');
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('hare-controller')).toHaveCount(1);
+  await expect.poll(() => shortcutReachesPage(page)).toBe(false);
+  await page.locator('iframe').evaluate((element: HTMLIFrameElement) => {
+    element.src += '?empty';
+  });
+  await expect(frame.locator('video')).toHaveCount(0);
+  expect(await shortcutReachesPage(page)).toBe(true);
+});
+
+async function watchFrameControls(page: Page) {
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('.hare-speed')).toBeVisible();
+  await page.evaluate(() => {
+    const iframe = document.querySelector('iframe')!;
+    window.addEventListener('message', event => {
+      if (event.source === iframe.contentWindow && event.data?.__hareHitmap) {
+        const ids = event.data.buttons.map((button: { controllerId: string }) => button.controllerId);
+        iframe.dataset.expanded = String(new Set(ids).size);
+      }
+    });
+  });
+  return frame;
+}
+
+test('iframe hitmaps keep focused and hovered players until each collapses', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = await watchFrameControls(page);
+  await frame.locator('#player').evaluate(player => {
+    player.style.height = '140px';
+    player.querySelector('video')!.height = 140;
+    const second = document.createElement('div');
+    second.style.position = 'relative';
+    second.innerHTML = '<video width="640" height="140" src="/media.wav"></video>';
+    player.after(second);
+  });
+  const speeds = frame.locator('.hare-speed');
+  await speeds.first().focus();
+  await speeds.nth(1).hover();
+  const iframe = page.locator('iframe');
+  await expect(iframe).toHaveAttribute('data-expanded', '2');
+  await frame.locator('h1').hover();
+  await expect(frame.locator('.hare-controls').nth(1)).toBeHidden();
+  await expect(iframe).toHaveAttribute('data-expanded', '1');
+  await frame.locator('input').focus();
+  await expect(iframe).toHaveAttribute('data-expanded', '0');
+});
+
+test('forwards overlay clicks only to expanded controls in the current iframe window', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  const frame = await watchFrameControls(page);
+  const iframe = page.locator('iframe');
+  const expand = async () => {
+    await frame.locator('.hare-speed').focus();
+    await expect(iframe).toHaveAttribute('data-expanded', '1');
+  };
+  await expand();
+  const button = await frame.getByRole('button', { name: 'Increase speed', exact: true }).boundingBox();
+  const overlay = await page.evaluateHandle(({ x, y, width, height }) => {
+    const overlay = document.body.appendChild(document.createElement('button'));
+    overlay.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+    document.addEventListener(
+      'pointerdown',
+      event => {
+        if (event.target === overlay) overlay.textContent += 'press ';
+      },
+      true,
+    );
+    document.addEventListener(
+      'click',
+      event => {
+        if (event.target !== overlay) return;
+        event.stopImmediatePropagation();
+        if (!event.defaultPrevented) overlay.textContent += 'click ';
+      },
+      true,
+    );
+    return overlay;
+  }, button!);
+  await overlay.click();
+  await expect(frame.locator('.hare-speed')).toHaveText('1.10×');
+  expect(await overlay.textContent()).toBe('');
+  await frame.locator('input').focus();
+  await expect(iframe).toHaveAttribute('data-expanded', '0');
+  await overlay.click();
+  expect(await overlay.textContent()).toBe('press click ');
+  await expand();
+  await overlay.click();
+  await expect(frame.locator('.hare-speed')).toHaveText('1.20×');
+  expect(await overlay.textContent()).toBe('press click ');
+  const replaced = await iframe.evaluate((element: HTMLIFrameElement) => {
+    const previous = element.contentWindow;
+    element.remove();
+    delete element.dataset.expanded;
+    document.body.append(element);
+    return !!element.contentWindow && previous !== element.contentWindow;
+  });
+  expect(replaced).toBe(true);
+  await expect(frame.locator('.hare-speed')).toBeVisible();
+  await expect(frame.locator('video')).toHaveJSProperty('playbackRate', 1);
+  await overlay.click();
+  expect(await overlay.textContent()).toBe('press click press click ');
+  await expand();
+  await overlay.click();
+  await expect(frame.locator('video')).toHaveJSProperty('playbackRate', 1.1);
+  expect(await overlay.textContent()).toBe('press click press click ');
+});
+
+test('retry in the popup discovers a silently attached player immediately', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?empty');
+  const popup = await openUI(extension, 'popup', page);
+  const retry = popup.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector('h1')!.attachShadow({ mode: 'closed' }).append(document.createElement('video'));
+  });
+  await retry.click();
+  await expect(popup.locator('.player-count')).toHaveText('1 player', { timeout: 3000 });
+});
+
 test('controller buttons expand on keyboard focus and hidden display can be restored', async ({ extension }) => {
   const page = await openVideo(extension.context);
   await page.locator('.hare-speed').focus();
@@ -149,7 +367,7 @@ const masterPlaylist =
 async function openInPlayer(popup: Page): Promise<string> {
   // The downloads permission prompt can't be accepted in automation.
   await popup.evaluate(() => {
-    const api = (globalThis as any).browser;
+    const api = (globalThis as any).browser ?? (globalThis as any).chrome;
     api.permissions.request = async () => true;
     api.downloads = {
       onChanged: { addListener() {}, removeListener() {} },
@@ -168,11 +386,24 @@ async function openInPlayer(popup: Page): Promise<string> {
   return popup.evaluate(() => (globalThis as any).playlist);
 }
 
+test('popup exports the embedded player position past an empty parent video', async ({ extension }) => {
+  const page = await openVideo(extension.context, '?frame');
+  await page.evaluate(() => document.body.append(document.createElement('video')));
+  await expect(page.locator('hare-controller')).toHaveCount(1);
+  const video = page.frameLocator('iframe').locator('video');
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBe(60);
+  await video.evaluate((el: HTMLVideoElement) => {
+    el.currentTime = 32;
+  });
+  const popup = await openUI(extension, 'popup', page);
+  expect(await openInPlayer(popup)).toContain('#EXTVLCOPT:start-time=32\nhttp://localhost:41739/media.wav\n');
+});
+
 test('popup recovers when the downloads permission request fails', async ({ extension }) => {
   const page = await openVideo(extension.context);
   const popup = await openUI(extension, 'popup', page);
   await popup.evaluate(() => {
-    (globalThis as any).browser.permissions.request = async () => {
+    (globalThis as any).chrome.permissions.request = async () => {
       throw new Error('Permission unavailable');
     };
   });
@@ -182,25 +413,35 @@ test('popup recovers when the downloads permission request fails', async ({ exte
   await expect(open).toBeEnabled();
 });
 
-test('popup opens the master playlist loaded by a player worker in the default player', async ({ extension }) => {
+async function waitForPlaylists(popup: Page, page: Page) {
+  const key = `manifests-${await tabId(popup, page)}`;
+  await expect
+    .poll(() =>
+      popup.evaluate(async key => (await (globalThis as any).chrome.storage.session.get(key))[key]?.length, key),
+    )
+    .toBe(2);
+  return key;
+}
+
+test('popup recovers a worker-loaded playlist after the extension worker restarts', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls=worker`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
-  expect(await openInPlayer(await openUI(extension, 'popup', page))).toBe(masterPlaylist);
+  const popup = await openUI(extension, 'popup', page);
+  await waitForPlaylists(popup, page);
+  expect((await sendToTab(popup, page, { type: 'GET_STREAM' })).manifests).toEqual([]);
+  await stopExtensionWorker(page, extension.worker);
+  expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 
-test('popup finds a playlist the page loaded before Hare started watching', async ({ extension }) => {
+test('popup finds a playlist from the page without any recorded requests', async ({ extension }) => {
   const page = await extension.context.newPage();
   await page.goto(`${fixture}?hls`);
   await expect(page.locator('hare-controller')).toHaveCount(1);
   const popup = await openUI(extension, 'popup', page);
-  const key = `manifests-${await tabId(popup, page)}`;
-  await expect
-    .poll(() =>
-      popup.evaluate(async key => (await (globalThis as any).chrome.storage.local.get(key))[key]?.length, key),
-    )
-    .toBe(2);
-  await popup.evaluate(key => (globalThis as any).chrome.storage.local.remove(key), key);
+  const key = await waitForPlaylists(popup, page);
+  await popup.evaluate(key => (globalThis as any).chrome.storage.session.remove(key), key);
+  await stopExtensionWorker(page, extension.worker);
   expect(await openInPlayer(popup)).toBe(masterPlaylist);
 });
 
@@ -227,6 +468,16 @@ test('popup commits complete decimal input and reflects actual media speed', asy
   await popup.locator('.popup').screenshot({ path: testInfo.outputPath('popup.png') });
   const results = await new AxeBuilder({ page: popup }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test('tabbing out of a custom speed commits it without activating the next button', async ({ extension }) => {
+  const video = await openVideo(extension.context);
+  const popup = await openUI(extension, 'popup', video);
+  const input = popup.getByRole('spinbutton', { name: 'Playback speed' });
+  await input.fill('1.75');
+  await input.press('Tab');
+  await expect.poll(() => rate(video)).toBe(1.75);
+  await expect(popup.getByRole('button', { name: 'Increase speed' })).toBeFocused();
 });
 
 test('popup distinguishes empty and disabled states', async ({ extension }) => {
@@ -396,9 +647,17 @@ test('settings save failure keeps the draft editable and retry succeeds', async 
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('alert')).toContainText('Storage temporarily unavailable');
   await expect(page.getByText('Unsaved changes', { exact: true })).toBeVisible();
+  const warning = page.waitForEvent('dialog');
+  await page.close({ runBeforeUnload: true });
+  const dialog = await warning;
+  expect(dialog.type()).toBe('beforeunload');
+  await dialog.dismiss();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
   await expect(page.getByRole('button', { name: 'Save settings' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#blacklist')).toHaveValue('example.com');
 });
 
 test('popup restores an excluded site and its embedded media while preserving other settings', async ({
@@ -467,6 +726,18 @@ test('shortcut value drafts can be committed with Enter and cancelled with Escap
   await expect(options.getByText('Settings saved', { exact: true })).toBeVisible();
   await options.reload();
   await expect(target).toHaveValue('1.75');
+});
+
+test('controls follow a resized video inside a fixed player', async ({ extension }) => {
+  const page = await openVideo(extension.context);
+  const handle = page.locator('.hare-speed');
+  await expect(page.locator('.hare-controller')).not.toHaveCSS('max-width', 'none');
+  await page.locator('video').evaluate(video => {
+    video.style.width = '320px';
+    video.style.marginLeft = '320px';
+  });
+  const video = (await page.locator('video').boundingBox())!;
+  await expect.poll(async () => (await handle.boundingBox())!.x).toBeGreaterThanOrEqual(video.x);
 });
 
 test('dragging stays under the pointer and inside scaled, bordered players', async ({ extension }) => {
@@ -539,8 +810,12 @@ test('sync pairs two tabs, relays play/pause/rate/seek, and stops on close', asy
   expect((await rpc(popup, 'GET_SYNC_STATUS')).bAheadOfASeconds).toBeCloseTo(5);
   await play(a);
   await expect.poll(() => paused(b)).toBe(false);
+  await a.locator('video').evaluate((video: HTMLVideoElement) => {
+    video.playbackRate = 1.5;
+  });
+  await expect.poll(() => rate(b)).toBeCloseTo(1.5);
   await a.keyboard.press('d');
-  await expect.poll(() => rate(b)).toBeCloseTo(1.1);
+  await expect.poll(() => rate(b)).toBeCloseTo(1.6);
   await pause(a);
   await expect.poll(() => paused(b)).toBe(true);
   await seek(a, 20);
@@ -627,7 +902,7 @@ test('a failed refresh clears the unavailable sync pair', async ({ extension }) 
   const start = popup.getByRole('button', { name: 'Start sync', exact: true });
   await expect(start).toBeEnabled();
   await popup.evaluate(() => {
-    const runtime = (globalThis as any).browser.runtime;
+    const runtime = (globalThis as any).chrome.runtime;
     const send = runtime.sendMessage.bind(runtime);
     runtime.sendMessage = (message: { type: string }) =>
       message.type === 'GET_SYNC_CANDIDATES' ? Promise.reject(new Error('offline')) : send(message);

@@ -9,9 +9,14 @@
     "includes": ["**", "!site", "!**/package-lock.json"]
   },
   "html": {
-    "experimentalFullSupportEnabled": true
+    "experimentalFullSupportEnabled": true,
+    "formatter": {
+      "enabled": true,
+      "indentScriptAndStyle": true
+    }
   },
   "formatter": {
+    "includes": ["**", "!**/*.md", "!**/*.svg"],
     "indentStyle": "space",
     "lineWidth": 120
   },
