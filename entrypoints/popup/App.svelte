@@ -27,7 +27,9 @@
   let settings: Settings | undefined;
   let siteLabel = $state('Current tab');
   let siteAction: SiteAction | null = $state(null);
-  const feedback = dismissal(() => { toast = null; }, TOAST_MS);
+  const feedback = dismissal(() => {
+    toast = null;
+  }, TOAST_MS);
 
   function showToast(message: string, error = true) {
     toast = { message, error };
@@ -54,7 +56,9 @@
       }
       const result = await getTabMedia(tabId, polling);
       if (!result?.videoCount) {
-        nextHint = result ? 'Start a video, or enable audio control in Settings.' : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
+        nextHint = result
+          ? 'Start a video, or enable audio control in Settings.'
+          : 'Reload this tab to connect Hare. For local files, enable file access in extension details.';
         throw new Error('No media detected');
       }
       status = result;
@@ -75,7 +79,7 @@
     busy = true;
     try {
       await poll.pending;
-      if (!await setTabSpeed(tabId, speed)) {
+      if (!(await setTabSpeed(tabId, speed))) {
         showToast('Some media could not be updated. Reload the tab and try again.');
       }
       await poll.load(true);
@@ -84,7 +88,9 @@
       }
     } catch {
       showToast('Could not update playback. Reload the tab and try again.');
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+    }
   }
 
   async function openInPlayer() {
@@ -92,19 +98,27 @@
     busy = true;
     try {
       // Request permission before any await can lose the user gesture.
-      if (!await browser.permissions.request({ permissions: ['downloads', 'downloads.open'] })) return;
-      if (await exportToPlayer(tabId) === 'saved') showToast(`Saved ${PLAYLIST_FILE_NAME} to Downloads. Open it to play.`, false);
+      if (!(await browser.permissions.request({ permissions: ['downloads', 'downloads.open'] }))) return;
+      if ((await exportToPlayer(tabId)) === 'saved')
+        showToast(`Saved ${PLAYLIST_FILE_NAME} to Downloads. Open it to play.`, false);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Could not open the video.');
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+    }
   }
-  function openOptions() { void browser.runtime.openOptionsPage(); }
+  function openOptions() {
+    void browser.runtime.openOptionsPage();
+  }
 
   async function changeSiteAccess() {
     const action = siteAction;
     if (!action || tabId === null) return;
     const actionUrl = tabUrl;
-    if (action === 'settings') { openOptions(); return; }
+    if (action === 'settings') {
+      openOptions();
+      return;
+    }
     busy = true;
     try {
       await poll.pending;
@@ -127,14 +141,19 @@
         const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
         tabId = tab?.id ?? null;
         await poll.load();
-      } catch { error = 'Could not find the active tab'; loading = false; }
+      } catch {
+        error = 'Could not find the active tab';
+        loading = false;
+      }
     })();
-    return watchSettings(next => { settings = next; });
+    return watchSettings(next => {
+      settings = next;
+    });
   });
 </script>
 <div class="popup">
   <header>
-    <h1><img src={logo} alt="Hare" width="20" height="20" /></h1>
+    <h1><img src={logo} alt="Hare" width="20" height="20"></h1>
     <span class="site-label" title={siteLabel}>{siteLabel}</span>
     {#if status}
       <span class="player-count">{status.videoCount} {status.videoCount === 1 ? 'player' : 'players'}</span>
@@ -177,12 +196,20 @@
     {/if}
     {#if siteAction}
       <button class="btn primary" disabled={busy} onclick={changeSiteAccess}>
-        {siteAction === 'enable' ? 'Enable Hare' : siteAction === 'include' ? 'Use Hare on this site' : 'Edit site exclusions'}
+        {siteAction === 'enable'
+          ? 'Enable Hare'
+          : siteAction === 'include'
+            ? 'Use Hare on this site'
+            : 'Edit site exclusions'}
       </button>
     {/if}
   </main>
 
-  <SyncMode onExpandedChange={(expanded) => { syncExpanded = expanded; }} />
+  <SyncMode
+    onExpandedChange={expanded => {
+      syncExpanded = expanded;
+    }}
+  />
 
   {#if status && !syncExpanded}
     <button class="row-btn" disabled={busy} onclick={openInPlayer}>
@@ -199,7 +226,9 @@
 </div>
 
 <style>
-  :global(body) { overflow: hidden; }
+  :global(body) {
+    overflow: hidden;
+  }
 
   .popup {
     width: 360px;
@@ -216,9 +245,24 @@
     border-bottom: 1px solid var(--color-divider);
   }
 
-  h1 { display: flex; margin: 0; }
-  .site-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; font-weight: 500; }
-  .player-count { flex-shrink: 0; font-size: 0.75rem; color: var(--color-text-muted); }
+  h1 {
+    display: flex;
+    margin: 0;
+  }
+  .site-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .player-count {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
 
   .settings-link {
     display: grid;
@@ -230,7 +274,10 @@
     background: transparent;
     color: var(--color-text-secondary);
   }
-  .settings-link:hover { color: var(--color-text); background: var(--color-hover); }
+  .settings-link:hover {
+    color: var(--color-text);
+    background: var(--color-hover);
+  }
 
   main {
     display: flex;
@@ -238,20 +285,40 @@
     gap: 0.875rem;
     padding: 1.25rem;
   }
-  main.compact { padding-block: 0.75rem; }
+  main.compact {
+    padding-block: 0.75rem;
+  }
 
   .speed-display {
-    font: 600 3.5rem/1 var(--font-mono);
+    font: 600 3.5rem / 1 var(--font-mono);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.04em;
   }
-  .speed-unit { margin-left: 0.125em; font-size: 0.5em; font-weight: 400; letter-spacing: 0; color: var(--color-text-muted); }
+  .speed-unit {
+    margin-left: 0.125em;
+    font-size: 0.5em;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--color-text-muted);
+  }
 
-  .notice { margin: 0; font-weight: 600; text-wrap: balance; }
-  .hint { margin: 0; font-size: 0.75rem; color: var(--color-text-muted); }
+  .notice {
+    margin: 0;
+    font-weight: 600;
+    text-wrap: balance;
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
 
-  main > .btn { align-self: start; }
-  .row-btn { border-top: 1px solid var(--color-divider); }
+  main > .btn {
+    align-self: start;
+  }
+  .row-btn {
+    border-top: 1px solid var(--color-divider);
+  }
 
   .toast {
     position: fixed;
@@ -266,5 +333,8 @@
     font-weight: 500;
     z-index: 100;
   }
-  .toast[role="alert"] { background: var(--color-danger); color: #fff; }
+  .toast[role="alert"] {
+    background: var(--color-danger);
+    color: #fff;
+  }
 </style>

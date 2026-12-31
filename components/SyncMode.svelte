@@ -17,11 +17,15 @@
   let showSetup = $state(false);
   let error: string | null = $state(null);
   let brokenIcons: number[] = $state([]);
-  const active = $derived.by(() => syncStatus?.active ? syncStatus : null);
+  const active = $derived.by(() => (syncStatus?.active ? syncStatus : null));
   const offsetDisplay = $derived(offsetLabel(active?.bAheadOfASeconds ?? 0));
   const expanded = $derived(showSetup || active !== null);
-  const message = $derived(error ?? (showSetup && !loading && candidates.length < 2 ? 'Play media in at least two tabs to sync them.' : null));
-  $effect(() => { onExpandedChange(expanded); });
+  const message = $derived(
+    error ?? (showSetup && !loading && candidates.length < 2 ? 'Play media in at least two tabs to sync them.' : null),
+  );
+  $effect(() => {
+    onExpandedChange(expanded);
+  });
 
   const scriptsFolder = navigator.userAgent.includes('Windows') ? '%APPDATA%\\mpv\\scripts' : '~/.config/mpv/scripts';
   let copied = $state(false);
@@ -72,7 +76,7 @@
 
   function toggleTab(tabId: number) {
     if (selectedTabs.includes(tabId)) {
-      selectedTabs = selectedTabs.filter((id) => id !== tabId);
+      selectedTabs = selectedTabs.filter(id => id !== tabId);
     } else if (selectedTabs.length < 2) {
       selectedTabs = [...selectedTabs, tabId];
     }
@@ -105,7 +109,9 @@
     } catch (e) {
       error = e instanceof Error ? e.message : failure;
       return false;
-    } finally { operation = null; }
+    } finally {
+      operation = null;
+    }
   }
 
   async function changeNudgeStep(select: HTMLSelectElement) {
@@ -124,16 +130,22 @@
     error = null;
   }
 
-  onMount(() => { void poll.load(); });
+  onMount(() => {
+    void poll.load();
+  });
 </script>
 
 <section class="sync-section" aria-label="Sync mode">
-  {#if message}<div class="sync-error" role="alert">{message}</div>{/if}
+  {#if message}
+    <div class="sync-error" role="alert">{message}</div>
+  {/if}
   {#if active}
     <div class="sync-active">
       <div class="sync-header">
         <div class="sync-badge">Syncing</div>
-        <button class="btn ghost danger" onclick={() => changeSync({ type: 'STOP_SYNC' })} disabled={loading}>Stop</button>
+        <button class="btn ghost danger" onclick={() => changeSync({ type: 'STOP_SYNC' })} disabled={loading}>
+          Stop
+        </button>
       </div>
 
       <div class="sync-tabs">
@@ -162,11 +174,13 @@
             onclick={() => changeSync({ type: 'NUDGE_OFFSET', payload: -active.nudgeStep })}
             title="Shift B earlier by {formatStep(active.nudgeStep)}"
             aria-label="Shift B earlier"
-          ><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg></button>
+          >
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
+          </button>
           <select
             class="step-select"
             value={active.nudgeStep}
-            onchange={(event) => changeNudgeStep(event.currentTarget)}
+            onchange={event => changeNudgeStep(event.currentTarget)}
             disabled={loading}
             aria-label="Nudge step"
           >
@@ -180,7 +194,9 @@
             onclick={() => changeSync({ type: 'NUDGE_OFFSET', payload: active.nudgeStep })}
             title="Shift B later by {formatStep(active.nudgeStep)}"
             aria-label="Shift B later"
-          ><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></button>
+          >
+            <svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -193,7 +209,9 @@
           <button class="btn ghost" onclick={cancelSetup} disabled={loading}>Cancel</button>
         </span>
       </div>
-      <p class="setup-hint">Cue each video to the moment you want to pair. A sets the playback speed; B keeps its starting offset.</p>
+      <p class="setup-hint">
+        Cue each video to the moment you want to pair. A sets the playback speed; B keeps its starting offset.
+      </p>
 
       {#if loading}
         <div class="sync-loading" role="status">{operation === 'start' ? 'Starting sync…' : 'Scanning tabs…'}</div>
@@ -201,7 +219,14 @@
         <div class="selection-status">
           <span role="status">{selectedTabs.length} of 2 selected</span>
           {#if selectedTabs.length === 2}
-            <button class="btn ghost" onclick={() => { selectedTabs = [selectedTabs[1], selectedTabs[0]]; }}>Swap A / B</button>
+            <button
+              class="btn ghost"
+              onclick={() => {
+                selectedTabs = [selectedTabs[1], selectedTabs[0]];
+              }}
+            >
+              Swap A / B
+            </button>
           {/if}
         </div>
         {#if selectedTabs.length === 2 && candidates.length > 2}
@@ -219,7 +244,16 @@
               <span class="selection-marker" aria-hidden="true">{index < 0 ? '+' : index === 0 ? 'A' : 'B'}</span>
               <span class="candidate-icon" aria-hidden="true">
                 {#if candidate.favIconUrl && !brokenIcons.includes(candidate.tabId)}
-                  <img src={candidate.favIconUrl} alt="" width="16" height="16" referrerpolicy="no-referrer" onerror={() => { brokenIcons = [...brokenIcons, candidate.tabId]; }} />
+                  <img
+                    src={candidate.favIconUrl}
+                    alt=""
+                    width="16"
+                    height="16"
+                    referrerpolicy="no-referrer"
+                    onerror={() => {
+                      brokenIcons = [...brokenIcons, candidate.tabId];
+                    }}
+                  >
                 {:else}
                   {candidate.domain.charAt(0).toUpperCase()}
                 {/if}
@@ -237,23 +271,17 @@
           {/each}
         </div>
 
-        <button
-          class="btn primary"
-          disabled={selectedTabs.length !== 2}
-          onclick={startSync}
-        >
-          Start sync
-        </button>
+        <button class="btn primary" disabled={selectedTabs.length !== 2} onclick={startSync}>Start sync</button>
       {/if}
       {#if !mpvFound}
         <details class="mpv-setup">
           <summary>Sync with mpv</summary>
           <ol>
-            <li><a href={browser.runtime.getURL("/hare.lua")} download="hare.lua">Download hare.lua</a></li>
+            <li><a href={browser.runtime.getURL('/hare.lua')} download="hare.lua">Download hare.lua</a></li>
             <li>
               Move it to <code>{scriptsFolder}</code>
-              <button class="btn ghost" onclick={copyScriptsFolder}>{copied ? "Copied" : "Copy"}</button>
-              <br />Create the folder if it doesn't exist.
+              <button class="btn ghost" onclick={copyScriptsFolder}>{copied ? 'Copied' : 'Copy'}</button>
+              <br>Create the folder if it doesn't exist.
             </li>
             <li>Open a video in mpv. It appears in the list above.</li>
           </ol>
@@ -272,34 +300,141 @@
 </section>
 
 <style>
-  .sync-section { border-top: 1px solid var(--color-divider); }
-  .sync-entry { display: flex; flex-direction: column; gap: 0.125rem; }
-  .sync-description { font-size: 0.75rem; font-weight: 400; color: var(--color-text-muted); }
+  .sync-section {
+    border-top: 1px solid var(--color-divider);
+  }
+  .sync-entry {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+  }
+  .sync-description {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
 
-  .sync-active, .sync-setup { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.875rem 1.25rem 1rem; }
-  .sync-error { padding: 0.75rem 1.25rem 0; font-size: 0.75rem; color: var(--color-danger-text); }
-  .sync-loading { padding: 0.75rem 0; font-size: 0.75rem; color: var(--color-text-muted); }
+  .sync-active,
+  .sync-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.875rem 1.25rem 1rem;
+  }
+  .sync-error {
+    padding: 0.75rem 1.25rem 0;
+    font-size: 0.75rem;
+    color: var(--color-danger-text);
+  }
+  .sync-loading {
+    padding: 0.75rem 0;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
 
-  .sync-header, .setup-header, .selection-status { display: flex; align-items: center; justify-content: space-between; }
-  .sync-badge { font-size: 0.8125rem; font-weight: 600; color: var(--color-ok); }
-  .setup-header { font-size: 0.8125rem; font-weight: 600; }
-  .selection-status { min-height: 2rem; font-size: 0.75rem; color: var(--color-text-muted); }
-  .setup-hint { margin: 0; font-size: 0.75rem; color: var(--color-text-muted); }
+  .sync-header,
+  .setup-header,
+  .selection-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sync-badge {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--color-ok);
+  }
+  .setup-header {
+    font-size: 0.8125rem;
+    font-weight: 600;
+  }
+  .selection-status {
+    min-height: 2rem;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+  .setup-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
 
-  .sync-tabs, .candidate-list { display: flex; flex-direction: column; }
-  .candidate-list { max-height: 12.5rem; margin-inline: -1.25rem; overflow-y: auto; }
-  .sync-tab { display: flex; align-items: center; gap: 0.625rem; padding: 0.375rem 0; font-size: 0.8125rem; }
-  .sync-tab + .sync-tab, .candidate + .candidate { border-top: 1px solid var(--color-divider); }
-  .tab-label { flex-shrink: 0; font: 600 0.75rem var(--font-mono); color: var(--color-accent); }
-  .tab-title, .candidate-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sync-tabs,
+  .candidate-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .candidate-list {
+    max-height: 12.5rem;
+    margin-inline: -1.25rem;
+    overflow-y: auto;
+  }
+  .sync-tab {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.375rem 0;
+    font-size: 0.8125rem;
+  }
+  .sync-tab + .sync-tab,
+  .candidate + .candidate {
+    border-top: 1px solid var(--color-divider);
+  }
+  .tab-label {
+    flex-shrink: 0;
+    font: 600 0.75rem var(--font-mono);
+    color: var(--color-accent);
+  }
+  .tab-title,
+  .candidate-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
-  .offset-control { display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.75rem; }
-  .offset-readout { display: flex; align-items: baseline; gap: 0.375rem; color: var(--color-text-muted); }
-  .offset-magnitude { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-text); }
-  .nudge-btn, .step-select { min-height: 2rem; border: 0; background: transparent; }
-  .nudge-btn { display: grid; place-items: center; width: 2.5rem; flex-shrink: 0; padding: 0; }
-  .nudge-btn:hover:not(:disabled) { background: var(--color-hover); }
-  .step-select { flex: 1; padding: 0 0.375rem; border-inline: 1px solid var(--color-divider); font-size: 0.8125rem; text-align: center; text-align-last: center; cursor: pointer; }
+  .offset-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    font-size: 0.75rem;
+  }
+  .offset-readout {
+    display: flex;
+    align-items: baseline;
+    gap: 0.375rem;
+    color: var(--color-text-muted);
+  }
+  .offset-magnitude {
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+  .nudge-btn,
+  .step-select {
+    min-height: 2rem;
+    border: 0;
+    background: transparent;
+  }
+  .nudge-btn {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    flex-shrink: 0;
+    padding: 0;
+  }
+  .nudge-btn:hover:not(:disabled) {
+    background: var(--color-hover);
+  }
+  .step-select {
+    flex: 1;
+    padding: 0 0.375rem;
+    border-inline: 1px solid var(--color-divider);
+    font-size: 0.8125rem;
+    text-align: center;
+    text-align-last: center;
+    cursor: pointer;
+  }
 
   .candidate {
     display: flex;
@@ -312,8 +447,12 @@
     font-size: 0.8125rem;
     text-align: start;
   }
-  .candidate:hover:not(:disabled) { background: var(--color-hover); }
-  .candidate:focus-visible { outline-offset: -2px; }
+  .candidate:hover:not(:disabled) {
+    background: var(--color-hover);
+  }
+  .candidate:focus-visible {
+    outline-offset: -2px;
+  }
   .selection-marker {
     display: grid;
     place-items: center;
@@ -325,16 +464,57 @@
     font: 600 0.75rem var(--font-mono);
     color: var(--color-text-muted);
   }
-  .candidate[aria-pressed="true"] .selection-marker { border-color: var(--color-accent-fill); background: var(--color-accent-fill); color: #fff; }
-  .candidate-icon { display: grid; place-items: center; width: 1rem; height: 1rem; flex-shrink: 0; overflow: hidden; font-size: 0.625rem; font-weight: 700; color: var(--color-text-muted); }
-  .candidate-info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .candidate-title { font-weight: 500; }
-  .candidate-domain, .candidate-videos { font-size: 0.6875rem; color: var(--color-text-muted); }
-  .candidate-videos { flex-shrink: 0; }
+  .candidate[aria-pressed="true"] .selection-marker {
+    border-color: var(--color-accent-fill);
+    background: var(--color-accent-fill);
+    color: #fff;
+  }
+  .candidate-icon {
+    display: grid;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: var(--color-text-muted);
+  }
+  .candidate-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .candidate-title {
+    font-weight: 500;
+  }
+  .candidate-domain,
+  .candidate-videos {
+    font-size: 0.6875rem;
+    color: var(--color-text-muted);
+  }
+  .candidate-videos {
+    flex-shrink: 0;
+  }
 
-  .mpv-setup { font-size: 0.75rem; color: var(--color-text-muted); }
-  .mpv-setup summary { cursor: pointer; color: var(--color-text-secondary); }
-  .mpv-setup ol { margin: 0.375rem 0 0; padding-left: 1.125rem; }
-  .mpv-setup a { color: var(--color-accent); }
-  .mpv-setup code { color: var(--color-text); overflow-wrap: anywhere; }
+  .mpv-setup {
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+  .mpv-setup summary {
+    cursor: pointer;
+    color: var(--color-text-secondary);
+  }
+  .mpv-setup ol {
+    margin: 0.375rem 0 0;
+    padding-left: 1.125rem;
+  }
+  .mpv-setup a {
+    color: var(--color-accent);
+  }
+  .mpv-setup code {
+    color: var(--color-text);
+    overflow-wrap: anywhere;
+  }
 </style>

@@ -185,11 +185,7 @@ describe('site exclusions', () => {
 
   it('handles mixed content and empty lines', () => {
     expect(isBlacklisted('', 'youtube.com')).toBe(false);
-    const blacklist = `
-      youtube.com
-      
-      /.*\\.net/
-    `;
+    const blacklist = '\n      youtube.com\n      \n      /.*\\.net/\n    ';
     expect(isBlacklisted(blacklist, 'youtube.com')).toBe(true);
     expect(isBlacklisted(blacklist, 'example.net')).toBe(true);
     expect(isBlacklisted(blacklist, 'example.com')).toBe(false);
