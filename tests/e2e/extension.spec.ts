@@ -470,6 +470,16 @@ test('popup commits complete decimal input and reflects actual media speed', asy
   expect(results.violations).toEqual([]);
 });
 
+test('tabbing out of a custom speed commits it without activating the next button', async ({ extension }) => {
+  const video = await openVideo(extension.context);
+  const popup = await openUI(extension, 'popup', video);
+  const input = popup.getByRole('spinbutton', { name: 'Playback speed' });
+  await input.fill('1.75');
+  await input.press('Tab');
+  await expect.poll(() => rate(video)).toBe(1.75);
+  await expect(popup.getByRole('button', { name: 'Increase speed' })).toBeFocused();
+});
+
 test('popup distinguishes empty and disabled states', async ({ extension }) => {
   const page = await openVideo(extension.context, '?empty');
   const popup = await openUI(extension, 'popup', page);
