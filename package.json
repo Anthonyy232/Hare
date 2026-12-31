@@ -17,7 +17,7 @@
     "pretest:e2e": "npm run build",
     "lint": "biome ci --error-on-warnings && oxlint --type-aware --deny-warnings",
     "lint:commits": "git -c alias.x=\"!sh .githooks/check-commits\" x",
-    "format": "biome check --write",
+    "format": "biome format --write",
     "type-check": "svelte-check --tsconfig ./tsconfig.svelte.json --fail-on-warnings",
     "check:chrome": "npm run lint:commits && npm run lint && npm run type-check && npm run test && npm run build",
     "check": "npm run check:chrome && npm run build:firefox"
