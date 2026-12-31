@@ -134,7 +134,8 @@ try {
     const popupMs = await popup.evaluate(() => globalThis.samples);
     const actions = await popup.evaluate(async () => {
       globalThis.samples = [];
-      const presets = document.querySelectorAll('.preset');
+      const controls = document.querySelector('.speed-control-root');
+      const presets = controls.querySelectorAll('.preset');
       const latencies = [];
       for (let i = 0; i < 10; i++) {
         const button = presets[i % 2 ? 1 : 3];
@@ -142,12 +143,13 @@ try {
         await new Promise((resolve, reject) => {
           const timeout = setTimeout(() => reject(new Error('Speed change timed out')), 5000);
           const observer = new MutationObserver(() => {
-            if (button.disabled || button.getAttribute('aria-pressed') !== 'true') return;
+            if (button.disabled || button.closest('[aria-disabled="true"]')) return;
+            if (button.getAttribute('aria-pressed') !== 'true') return;
             clearTimeout(timeout);
             observer.disconnect();
             resolve();
           });
-          observer.observe(button, { attributes: true });
+          observer.observe(controls, { subtree: true, attributeFilter: ['disabled', 'aria-disabled', 'aria-pressed'] });
           button.click();
         });
         latencies.push(performance.now() - start);
