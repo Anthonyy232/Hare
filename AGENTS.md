@@ -17,7 +17,7 @@ The extension is built to `.output/firefox-mv3/` and matches the submitted packa
 
 - `npm run check` must pass.
 - Run `prek run --all-files` to check tracked files and run Ruff. Use `npm run format` for extension sources.
-- CI runs `ruby .github/check-workflows.rb` to check job timeouts and action pins.
+- Run `prek run actionlint --all-files` to check workflow syntax and expressions. Run `ruby .github/check-workflows.rb` to check job timeouts and action pins.
 - In a clone without custom Git hooks, `git config --local core.hooksPath .githooks` enables commit message checks.
 
 ## Agents
